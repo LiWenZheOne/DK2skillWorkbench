@@ -1,6 +1,6 @@
 // skills/220101_致命爆发/220101.js — 致命爆发（轮 · normal · vfxStatus = draft）
 // 由 skills/220101_致命爆发/src/build.mjs 生成（node 运行）；也可以在预览器里调好后 "Export effect file" 覆盖保存。
-// 只做技能本体与命中（模型 / 动作未同步）。draft 4：乱流风锥钻（概念 img/concept/v5）。时间、颜色、数量均为美术提案；机制只按 brief：1 × 2 m 窄直线，打沿线敌人。
+// 只做技能本体与命中（模型 / 动作未同步）。draft 4b：乱流风锥钻（概念 img/concept/v5）。时间、颜色、数量均为美术提案；机制只按 brief：1 × 2 m 窄直线，打沿线敌人。
 VFX.register(
 {
   "format": "vfx-def/1.0",
@@ -9,7 +9,7 @@ VFX.register(
   "skill": "220101",
   "tier": "normal",
   "vfxStatus": "draft",
-  "description": "轮·主攻（normal，提案）。只做技能本体和命中，不含角色模型 / 动作。draft 4 = 概念 v5「乱流风锥钻」：0.07 s 刃口前一小股气流内收 → 一个几乎透明的气压锥（口宽约 0.8 m、尖细）0.06 s 从武器冲到 1 × 2 m 直线末端，锥内 3 股毛边断续的螺旋风线绕轴旋转、越近锥尖越紧（钻头），四周细风丝 / 小涡旋，淡黄尘成团贴锥口和边缘，锥下贴地扫起一层薄尘，锥尖撕碎 → 满长度转 0.08 s，再 0.12 s 松开成零碎风丝、0.1 s 淡完 → 穿透：每个被钻穿的目标一圈裹身小旋风 + 向后甩出的碎风片；第一个（主目标）再加不规则淡尘团和身后卷起的风丝涡旋。全部 Alpha / 预乘混合，无叠加发光、无泛光、无灯光、无震屏、无贴花。时间与表现均为美术提案；机制只按 brief：战轮击出长 2 m、宽 1 m 的窄直线冲击，打沿线敌人。",
+  "description": "轮·主攻（normal，提案）。只做技能本体和命中，不含角色模型 / 动作。draft 4 = 概念 v5「乱流风锥钻」：0.07 s 刃口前一小股气流内收 → 一个几乎透明的气压锥（口宽约 0.9 m、尖细）0.06 s 从武器冲到 1 × 2 m 直线末端，锥内 2 股光滑连续的主螺旋 + 1 股淡线绕轴旋转、越近锥尖半径越小螺距越密（钻头），四周细风丝 / 小涡旋，淡黄尘成团贴锥口和边缘，锥下贴地扫起一层薄尘，锥尖撕碎 → 满长度转 0.08 s，再 0.12 s 松开成零碎风丝、0.1 s 淡完 → 穿透：每个被钻穿的目标一圈裹身小旋风 + 向后甩出的碎风片；第一个（主目标）再加不规则淡尘团和身后卷起的风丝涡旋。全部 Alpha / 预乘混合，无叠加发光、无泛光、无灯光、无震屏、无贴花。时间与表现均为美术提案；机制只按 brief：战轮击出长 2 m、宽 1 m 的窄直线冲击，打沿线敌人。",
   "unityMapping": {
     "target": "Unity URP 2022.3, Shuriken ParticleSystem + hand-written HLSL; ET skill timeline events",
     "units": "meters, seconds, degrees; colours sRGB hex. Y-up right-handed (three.js) -> Unity: negate Z.",
@@ -35,7 +35,7 @@ VFX.register(
     "eventTimes": {
       "Cast": 0,
       "Launch": 0.07,
-      "Impact": 0.105
+      "Impact": 0.128
     },
     "phases": [
       {
@@ -156,7 +156,7 @@ VFX.register(
     },
     "Target": {
       "position": [
-        1.55,
+        2.3,
         0,
         0
       ]
@@ -185,7 +185,7 @@ VFX.register(
     },
     "ImpactGround": {
       "position": [
-        1.55,
+        2.3,
         0.02,
         0
       ]
@@ -200,6 +200,7 @@ VFX.register(
     "windAlpha": 1,
     "dustAmount": 1,
     "lineTargets": 1,
+    "showOutOfBounds": 0,
     "hitOnly": 0
   },
   "skillParamsMeta": {
@@ -258,6 +259,13 @@ VFX.register(
       "step": 1,
       "note": "按 brief 打沿线所有敌人；第一个 = 主目标"
     },
+    "showOutOfBounds": {
+      "label": "显示界外假人（1 = 显示，直线外 2.9 m / 侧后 1.6 m）",
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "note": "默认隐藏，免得挡住侧视镜头"
+    },
     "hitOnly": {
       "label": "只看命中（1 = 只播命中段，预览用）",
       "min": 0,
@@ -272,7 +280,7 @@ VFX.register(
     },
     {
       "path": "timeline.eventTimes.Impact",
-      "expr": "((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * ((lineTargets >= 3 ? 1.0 : 1.55) - 0.45) / 1.9000)"
+      "expr": "((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * (((lineTargets >= 3 ? 1.0 : (lineTargets >= 2 ? 1.55 : 2.3))) - 0.45) / 1.9000)"
     },
     {
       "path": "timeline.phases[2].at",
@@ -400,11 +408,11 @@ VFX.register(
     },
     {
       "path": "hierarchy.Target.position.0",
-      "expr": "lineTargets >= 3 ? 1.0 : 1.55"
+      "expr": "(lineTargets >= 3 ? 1.0 : (lineTargets >= 2 ? 1.55 : 2.3))"
     },
     {
       "path": "hierarchy.ImpactGround.position.0",
-      "expr": "lineTargets >= 3 ? 1.0 : 1.55"
+      "expr": "(lineTargets >= 3 ? 1.0 : (lineTargets >= 2 ? 1.55 : 2.3))"
     },
     {
       "path": "hierarchy.PassHit.anim.0.keys.1.t",
@@ -428,11 +436,11 @@ VFX.register(
     },
     {
       "path": "actors.0.position.0",
-      "expr": "lineTargets >= 3 ? 1.0 : 1.55"
+      "expr": "(lineTargets >= 3 ? 1.0 : (lineTargets >= 2 ? 1.55 : 2.3))"
     },
     {
       "path": "labels[1].text",
-      "expr": "'主目标 @ ' + (lineTargets >= 3 ? 1.0 : 1.55).toFixed(2) + ' m（第一个被钻穿：完整命中）'"
+      "expr": "'主目标 @ ' + ((lineTargets >= 3 ? 1.0 : (lineTargets >= 2 ? 1.55 : 2.3))).toFixed(2) + ' m（第一个被钻穿：完整命中）'"
     },
     {
       "path": "actors.1.position.0",
@@ -457,6 +465,14 @@ VFX.register(
     {
       "path": "actors.2.position.1",
       "expr": "lineTargets >= 3 ? 0 : -20"
+    },
+    {
+      "path": "actors.3.position.1",
+      "expr": "showOutOfBounds >= 0.5 ? 0 : -20"
+    },
+    {
+      "path": "labels[3].position.1",
+      "expr": "showOutOfBounds >= 0.5 ? 2.0 : -20"
     },
     {
       "path": "labels[5].position.1",
@@ -505,8 +521,8 @@ VFX.register(
         "_UnwindEnd": 0.7222222222222223,
         "_Life": 0.36,
         "_Spin": 6,
-        "_Turns": 1.6,
-        "_Mouth": 0.8,
+        "_Turns": 1.45,
+        "_Mouth": 0.94,
         "_Dust": 1,
         "_WindColor": "#cfc8b6",
         "_DustColor": "#a8895a"
@@ -545,14 +561,15 @@ VFX.register(
           "    float fr = front * (1.0 + (tn - 0.5) * 0.06);",
           "    if (u > fr + 0.035) discard;",
           "    float s = clamp(u / max(fr, 1e-3), 0.0, 1.0);",
-          "    float R = _Mouth * pow(1.0 - s, 0.85) * (0.6 + 0.4 * sqrt(front)) * (1.0 + un * 0.3);",
-          "    float wob = (vfx_noise3(vec3(u * 3.0, t * 7.0, sd + 2.0)) - 0.5) * 0.07 * (1.0 - s);",
+          "    float R = _Mouth * pow(1.0 - s, 1.0) * (0.6 + 0.4 * sqrt(front)) * (1.0 + un * 0.3);",
+          "    float wob = (vfx_noise3(vec3(u * 1.5, t * 3.0, sd + 2.0)) - 0.5) * 0.03 * (1.0 - s);   // 轴线只做很慢的轻微摆动",
           "    float xx = x - wob;",
           "    float ax = abs(xx);",
           "    float side = xx >= 0.0 ? 1.0 : -1.0;",
           "    // 1 锥边（毛边、断续、很淡）",
           "    float en = vfx_fbm(vec3(u * 6.0 - t * 6.0, side * 3.0, sd));",
-          "    float edge = ln1(ax - R - (en - 0.5) * 0.07, 0.012 + 0.02 * en) * smoothstep(0.38, 0.62, en) * 0.8;",
+          "    float edge = ln1(ax - R - (en - 0.5) * 0.07, 0.012 + 0.02 * en) * smoothstep(0.38, 0.62, en) * 0.55;",
+          "    float haze = (1.0 - smoothstep(R * 0.7, R * 1.05, ax)) * (0.35 + 0.65 * vfx_fbm(vec3(u * 3.0 - t * 4.0, xx * 2.0, sd + 11.0))) * 0.06;   // 锥内极淡的气压雾，让锥形“软”地读出来",
           "    edge += ln1(ax - R * 1.08 - (en - 0.5) * 0.1, 0.008) * smoothstep(0.55, 0.75, en) * 0.25;   // 第二层更淡的外边",
           "    edge *= 1.0 - 0.6 * smoothstep(0.6, 1.0, s);   // 锥尖处边线汇到一起会显亮，压一下",
           "    // 2 汇聚风线",
@@ -561,35 +578,36 @@ VFX.register(
           "        float fi = float(i);",
           "        float sf = -0.86 + fi * 0.345 + (vfx_noise3(vec3(fi * 3.1, u * 2.0, sd)) - 0.5) * 0.18;",
           "        float n = vfx_noise3(vec3(u * 5.0 - t * 16.0, fi * 7.3, sd + 3.0));",
-          "        streaks += ln1(xx - R * sf, 0.006 + 0.007 * n) * smoothstep(0.42, 0.75, n) * (0.18 + 0.14 * fract(fi * 0.618));",
+          "        streaks += ln1(xx - R * sf, 0.006 + 0.007 * n) * smoothstep(0.5, 0.8, n) * (0.08 + 0.06 * fract(fi * 0.618));",
           "    }",
-          "    // 3 螺旋钻（3 股）",
+          "    // 3 螺旋钻：2 股主线（相差 180°，光滑连续）+ 1 股淡线（90°）。半径和螺距平滑地向锥尖收；",
+          "    //   主线不做逐段抖动，只有：锥口 / 锥尖两头毛边分叉、少数几处断口（低频噪声，每股约 1–2 处）。",
           "    float hel = 0.0;",
           "    float ph = 6.2831853 * _Spin * t;",
           "    float tw = _Turns * (0.8 * s - log(1.0 - 0.94 * s));",
+          "    float rh = R * 0.84;",
           "    for (int k = 0; k < 3; k++) {",
           "        float fk = float(k);",
-          "        float th = 6.2831853 * tw - ph + fk * 2.0943951 + (vfx_noise3(vec3(s * 4.0, fk * 5.0, t * 3.0 + sd)) - 0.5) * 0.8 - un * 3.0 * s;",
-          "        float rh = R * 0.8 * (1.0 + (vfx_noise3(vec3(s * 9.0, fk + sd, t * 8.0)) - 0.5) * 0.3);",
+          "        float off = k == 0 ? 0.0 : (k == 1 ? 3.14159265 : 1.5707963);",
+          "        float th = 6.2831853 * tw - ph + off - un * 2.5 * s;",
           "        float cx = rh * cos(th);",
-          "        float face = 0.2 + 0.8 * smoothstep(-0.4, 0.4, sin(th));",
-          "        float thick = (0.007 + 0.026 * vfx_noise3(vec3(s * 5.0 + fk * 2.3, t * 4.0, sd))) * (0.45 + 0.55 * abs(sin(th))) * (0.4 + 0.6 * (1.0 - s));",
-          "        float gn = vfx_noise3(vec3(s * 7.0 + fk * 11.0, t * 9.0, sd + 1.0));",
-          "        float gap = smoothstep(0.24 + 0.4 * un, 0.4 + 0.4 * un, gn);",
-          "        float fray = ln1(xx - cx - thick * 2.6 * side, thick * 0.4) * smoothstep(0.55, 0.8, vfx_noise3(vec3(s * 13.0, fk * 3.0, t * 10.0)));",
-          "        float str = (ln1(xx - cx, thick) + fray * 0.7) * gap * face;",
-          "        float th2 = th + 0.35 + (vfx_noise3(vec3(s * 6.0, fk * 9.0, t * 5.0)) - 0.5) * 0.6;   // 每股旁边一根更细的毛丝",
-          "        float gap2 = smoothstep(0.45, 0.6, vfx_noise3(vec3(s * 9.0 + fk * 4.0, t * 11.0, sd + 7.0)));",
-          "        float hair = ln1(xx - rh * 1.06 * cos(th2), 0.0045) * gap2 * (0.2 + 0.8 * smoothstep(-0.4, 0.4, sin(th2))) * 0.4;",
-          "        hel += (str + hair) * (k == 2 ? 0.35 : 0.75);",
+          "        float face = 0.3 + 0.7 * smoothstep(-0.5, 0.5, sin(th));               // 朝镜头半圈实、背面淡",
+          "        float w = (0.012 + 0.016 * (1.0 - s)) * (0.55 + 0.45 * abs(sin(th)));   // 平滑变细：锥口粗、锥尖细",
+          "        float body = ln1(xx - cx, w) + ln1(xx - cx, w * 2.6) * 0.22;           // 实芯 + 柔边",
+          "        float gn = vfx_noise3(vec3(s * 2.2 + fk * 7.0, sd + fk, t * 1.5));",
+          "        float gap = smoothstep(0.16 + 0.45 * un, 0.26 + 0.45 * un, gn);       // 少数断口，松开时变多",
+          "        float ends = smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.86, 1.0, s));",
+          "        float split = ln1(xx - cx - w * 2.2 * side, w * 0.45) * (1.0 - ends) * smoothstep(0.5, 0.7, vfx_noise3(vec3(s * 10.0, fk * 3.0, sd)));   // 两头毛边",
+          "        float wgt = k == 2 ? 0.28 : 1.0;",
+          "        hel += (body * mix(0.5, 1.0, ends) + split * 0.5) * gap * face * wgt;",
           "    }",
-          "    float tipZone = smoothstep(0.8, 1.0, s);",
-          "    hel *= mix(1.0, smoothstep(0.35, 0.65, tn), tipZone);",
+          "    float tipZone = smoothstep(0.85, 1.0, s);",
+          "    hel *= mix(1.0, 0.4 + 0.6 * smoothstep(0.3, 0.6, tn), tipZone);",
           "    // 4 细风丝 / 小涡旋（噪声等值线，稀疏）",
           "    float fn = vfx_fbm(vec3(u * 4.0 - t * 8.0, xx * 2.2, sd * 0.7 + t * 2.0));",
-          "    float fil = 1.0 - smoothstep(0.0, 0.03, abs(fract(fn * 7.0) - 0.5));",
+          "    float fil = 1.0 - smoothstep(0.0, 0.03, abs(fract(fn * 4.0) - 0.5));",
           "    float near = 1.0 - smoothstep(R * 0.85, R * 1.5 + 0.06, ax);",
-          "    fil *= near * smoothstep(0.36, 0.62, vfx_noise3(vec3(u * 3.0, xx * 3.0, sd + 5.0 + t * 3.0))) * 0.38;",
+          "    fil *= near * smoothstep(0.36, 0.62, vfx_noise3(vec3(u * 3.0, xx * 3.0, sd + 5.0 + t * 3.0))) * 0.14;",
           "    // 6 锥尖碎丝：超过前沿的几根短丝",
           "    float over = clamp((u - fr) / 0.035, 0.0, 1.0);",
           "    float tear = ln1(xx - (tn - 0.5) * 0.12, 0.008) * (1.0 - over) * step(fr, u) * 0.5 + ln1(xx + 0.05 - (tn - 0.5) * 0.2, 0.006) * (1.0 - over) * step(fr, u) * 0.3;",
@@ -605,7 +623,7 @@ VFX.register(
           "    float grit = step(0.975, gh) * (1.0 - smoothstep(0.12, 0.3, length(gf))) * (band + 0.3 * near) * 0.45;",
           "    // 合成：风 = 浅灰，尘 = 淡赭黄。α 都很低，结果只比背景亮一点",
           "    float form = smoothstep(0.0, 0.2, vAge / _Form) * smoothstep(0.0, 0.05 + 0.08 * en, u);   // 锥口不留硬边",
-          "    float windA = clamp((edge + streaks + hel + fil + tear) * form * (1.0 - fade) * (1.0 - 0.35 * un), 0.0, 1.0) * 0.6 * _Intensity * vColor.a;",
+          "    float windA = clamp((edge + haze + streaks + hel * 0.75 + fil + tear * 0.5) * form * (1.0 - fade) * (1.0 - 0.35 * un), 0.0, 1.0) * 0.62 * _Intensity * vColor.a;",
           "    float dustA = clamp((dust + grit) * form * (1.0 - 0.75 * fade), 0.0, 1.0) * _Dust * vColor.a;",
           "    float a = windA + dustA * (1.0 - windA);",
           "    vec3 col = _WindColor * windA + _DustColor * dustA * (1.0 - windA);",
@@ -793,7 +811,7 @@ VFX.register(
     {
       "kind": "enemy",
       "position": [
-        1.55,
+        2.3,
         0,
         0
       ],
@@ -820,9 +838,9 @@ VFX.register(
     {
       "kind": "enemy",
       "position": [
-        1.55,
-        0,
-        -1.5
+        2.9,
+        -20,
+        -1.6
       ],
       "facing": 3.1
     }
@@ -839,7 +857,7 @@ VFX.register(
       "cls": "me"
     },
     {
-      "text": "主目标 @ 1.55 m",
+      "text": "主目标 @ 2.30 m",
       "node": "Target",
       "offset": [
         0,
@@ -857,11 +875,11 @@ VFX.register(
       "cls": "area damage"
     },
     {
-      "text": "界外（直线外不受击）",
+      "text": "界外假人（直线外，不受击）",
       "position": [
-        1.55,
-        1.8,
-        -1.5
+        2.9,
+        -20,
+        -1.6
       ]
     },
     {
@@ -883,13 +901,13 @@ VFX.register(
   ],
   "previewCamera": {
     "target": [
-      1.4,
+      1.45,
       1,
       0
     ],
-    "dist": 3.5,
-    "el": 20,
-    "az": -8
+    "dist": 3.2,
+    "el": 24,
+    "az": -20
   },
   "emitters": [
     {
@@ -1426,8 +1444,8 @@ VFX.register(
       "materialOverrides": {
         "_Intensity": 1,
         "_Spin": 6,
-        "_Turns": 1.6,
-        "_Mouth": 0.8,
+        "_Turns": 1.45,
+        "_Mouth": 0.94,
         "_Dust": 1,
         "_Form": 0.16666666666666666,
         "_HoldEnd": 0.38888888888888895,
@@ -1468,7 +1486,7 @@ VFX.register(
         "startColor": {
           "min": "#cfc8b6",
           "max": "#9e9888",
-          "alpha": 0.42
+          "alpha": 0.18
         },
         "gravityModifier": 0,
         "simulationSpace": "World",
@@ -1759,7 +1777,7 @@ VFX.register(
         "startColor": {
           "min": "#cfc8b6",
           "max": "#9e9888",
-          "alpha": 0.28
+          "alpha": 0.16
         },
         "gravityModifier": 0,
         "simulationSpace": "World",
@@ -2531,8 +2549,8 @@ VFX.register(
           0
         ],
         "startSize": [
-          0.95,
-          1.15
+          0.85,
+          1
         ],
         "startRotation": [
           0,
@@ -2541,7 +2559,7 @@ VFX.register(
         "startColor": {
           "min": "#cfc8b6",
           "max": "#9e9888",
-          "alpha": 0.6
+          "alpha": 0.7
         },
         "gravityModifier": 0,
         "simulationSpace": "World",
@@ -2667,7 +2685,7 @@ VFX.register(
             },
             {
               "t": 1,
-              "v": 1.25
+              "v": 1.15
             }
           ]
         }
@@ -2799,8 +2817,8 @@ VFX.register(
           0.24
         ],
         "startSpeed": [
-          2.2,
-          3.8
+          1.8,
+          3
         ],
         "startSize": [
           0.025,
@@ -3059,8 +3077,8 @@ VFX.register(
           0.36
         ],
         "startSpeed": [
-          0.6,
-          1.6
+          0.4,
+          1
         ],
         "startSize": [
           0.3,
@@ -3323,8 +3341,8 @@ VFX.register(
           0.3
         ],
         "startSpeed": [
-          0.6,
-          1.2
+          0.35,
+          0.8
         ],
         "startSize": [
           0.14,
