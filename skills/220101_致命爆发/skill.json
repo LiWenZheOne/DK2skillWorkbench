@@ -3,12 +3,12 @@
   "name": "致命爆发",
   "class": "轮",
   "meta": {
-    "status": "进行中",
+    "status": "待评审",
     "owner": "GrokBot",
     "branch": "skill/220101",
     "tier": "normal",
-    "vfxStatus": "none",
-    "note": ""
+    "vfxStatus": "draft",
+    "note": "draft 1：只做技能本体 + 命中（无角色）"
   },
   "brief": {
     "gameStatus": "待设计",
@@ -45,7 +45,10 @@
     "exclusiveGroup": null,
     "openQuestions": [
       "待确认：直线是从施法者身前起算，还是以施法者为中心？（预览按“身前起 2 m”占位）",
-      "待确认：命中次数（按单次结算占位）"
+      "待确认：命中次数（按单次结算占位）",
+      "待确认：单体还是直线穿透？brief“打沿线敌人”，用户说“单攻”（表现两种都能用，见 README）",
+      "待确认：出手 / 结算时间要和攻击动作对齐（动作未同步）",
+      "待确认：“魔族”是否需要专门主色（规范里没有）"
     ],
     "notes": "",
     "tierNote": "提案"
