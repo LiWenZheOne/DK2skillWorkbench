@@ -1,0 +1,58 @@
+{
+  "id": "220104",
+  "name": "冰之灵石",
+  "class": "轮",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "normal",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "self",
+      "enemy"
+    ],
+    "mechanics": {
+      "rect": [
+        3,
+        3
+      ],
+      "slowDuration": 2,
+      "text": [
+        "激活时武器带少量冰光",
+        "普通攻击命中触发时，在目标附近 3×3 m 扩散减速",
+        "减速持续 2 s"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "rect",
+        "anchor": "target",
+        "size": [
+          3,
+          3
+        ],
+        "effect": "control",
+        "label": "3 × 3 m 减速"
+      }
+    ],
+    "playerSees": "武器带一点冰光；触发时目标脚下扩散一片 3×3 m 的冰霜减速区，2 s 后退去。",
+    "focus": "常驻低亮的武器冰光 + 触发时贴地扩散。",
+    "reuse": [
+      "Area_Ground",
+      "Slow_Status"
+    ],
+    "exclusiveGroup": "轮·武器状态（冰之灵石/水之祈祷/火之祈祷/沙之祈祷 四选一互斥，同一时间仅一个武器状态，切换冷却 10 s）",
+    "openQuestions": [
+      "待确认：触发概率/条件",
+      "待确认：减速幅度",
+      "待确认：3×3 m 是以目标为中心吗（brief 写“目标附近”）"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

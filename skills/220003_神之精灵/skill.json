@@ -1,0 +1,39 @@
+{
+  "id": "220003",
+  "name": "神之精灵",
+  "class": "通用",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": null,
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "复用",
+    "targeting": [
+      "self"
+    ],
+    "mechanics": {
+      "shareRatio": "法力 1:1 承担 20% 伤害",
+      "stopBelowMana": "10%",
+      "text": [
+        "被动：以法力 1:1 承担 20% 伤害",
+        "法力低于 10% 停止"
+      ]
+    },
+    "areas": [],
+    "playerSees": "受击时身上闪一下共用法力盾受击反馈。",
+    "focus": "用共用法力盾受击反馈，不做专属大特效。",
+    "reuse": [
+      "ManaShield_Hit"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：法力低于 10% 停止时是否需要“护盾失效”提示"
+    ],
+    "notes": "",
+    "tierNote": null
+  }
+}

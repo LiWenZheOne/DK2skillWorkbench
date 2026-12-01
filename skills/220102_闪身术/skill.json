@@ -1,0 +1,30 @@
+{
+  "id": "220102",
+  "name": "闪身术",
+  "class": "轮",
+  "meta": {
+    "status": "无需特效",
+    "owner": "",
+    "branch": "",
+    "tier": null,
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "被动",
+    "targeting": [],
+    "mechanics": {
+      "text": [
+        "提高闪避和命中"
+      ]
+    },
+    "areas": [],
+    "playerSees": "无专属表现。",
+    "focus": "",
+    "reuse": [],
+    "exclusiveGroup": null,
+    "openQuestions": [],
+    "notes": "",
+    "tierNote": null
+  }
+}

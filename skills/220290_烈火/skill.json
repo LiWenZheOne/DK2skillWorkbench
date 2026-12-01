@@ -1,0 +1,52 @@
+{
+  "id": "220290",
+  "name": "烈火",
+  "class": "火",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "normal",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "enemy"
+    ],
+    "mechanics": {
+      "burnDuration": 5,
+      "spreadRadius": 3,
+      "spreadMaxTargets": 3,
+      "spreadRounds": 1,
+      "text": [
+        "主动索敌火弹，命中灼烧 5 s",
+        "宿主死亡才向 3 m 内最多 3 个敌人传染",
+        "只传播一轮"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "ring",
+        "anchor": "target",
+        "radius": 3,
+        "effect": "damage",
+        "label": "死亡传染 r 3 m · 最多 3 个"
+      }
+    ],
+    "playerSees": "一枚火弹索敌命中，目标身上灼烧；宿主死亡时火种跳到 3 m 内最多 3 个敌人。",
+    "focus": "区分首次弹道、身上灼烧、死亡传播。",
+    "reuse": [
+      "Hit_Common",
+      "Embers_Low"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：参数为测试值，正式值未定",
+      "待确认：火弹射程"
+    ],
+    "notes": "天赋解锁，测试参数",
+    "tierNote": "提案"
+  }
+}

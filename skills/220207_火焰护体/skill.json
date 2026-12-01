@@ -1,0 +1,41 @@
+{
+  "id": "220207",
+  "name": "火焰护体",
+  "class": "火",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "normal",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "已有样例",
+    "targeting": [
+      "self"
+    ],
+    "mechanics": {
+      "shieldMaxDuration": 10,
+      "attackerSlow": 2,
+      "text": [
+        "自身吸收盾，最长 10 s",
+        "近战攻击者触发 2 s 减速"
+      ]
+    },
+    "areas": [],
+    "playerSees": "施法者身上一层低亮火盾；被打时吸收闪一下，近战攻击者被减速；耗尽或到期各有收尾。",
+    "focus": "受击吸收、耗尽和到期三种反馈；攻击者身上是减速提示。",
+    "reuse": [
+      "Slow_Status"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：吸收量",
+      "待确认：减速幅度",
+      "待确认：与法力盾（神之精灵）同时存在时的显示优先级"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

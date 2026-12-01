@@ -1,0 +1,50 @@
+{
+  "id": "220402",
+  "name": "冰之领域",
+  "class": "水",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "advanced",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "ground"
+    ],
+    "mechanics": {
+      "radius": 4,
+      "duration": 6,
+      "slow": "40%",
+      "text": [
+        "固定地面半径 4 m、6 s",
+        "敌人移速降低 40%"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "circle",
+        "anchor": "ground",
+        "radius": 4,
+        "effect": "control",
+        "label": "r 4 m · 6 s · 减速 40%"
+      }
+    ],
+    "playerSees": "地上一层薄冰和贴地霜气，进入的敌人变慢，人物仍能移动。",
+    "focus": "薄冰 + 贴地霜气表达缓速区。",
+    "reuse": [
+      "Area_Ground",
+      "FrostMist",
+      "Slow_Status"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：真实射程（施法距离）brief 未给"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

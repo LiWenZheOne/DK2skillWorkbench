@@ -1,0 +1,53 @@
+{
+  "id": "220208",
+  "name": "焚天火雨",
+  "class": "火",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "ultimate",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "ground"
+    ],
+    "mechanics": {
+      "radius": 4,
+      "waves": 5,
+      "duration": 2,
+      "text": [
+        "指定地面，半径 4 m",
+        "2 s 内 5 波火雨",
+        "释放后人物可以走动和接招"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "circle",
+        "anchor": "ground",
+        "radius": 4,
+        "effect": "damage",
+        "label": "r 4 m · 5 波 / 2 s"
+      }
+    ],
+    "playerSees": "从高处直落的火流星分 5 个节拍砸进 4 m 圆内，施法者放完即可移动。",
+    "focus": "火流星从高处直落，波次按五个节拍。少数可华丽的大招之一。",
+    "reuse": [
+      "Area_Ground",
+      "Hit_Common",
+      "Embers_Low"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：真实射程（施法距离）brief 未给",
+      "待确认：5 波是否等间隔（预览按 0.4 s 占位）",
+      "待确认：每波落点是全圆随机还是固定分布"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "220103",
+  "name": "防御崩坏",
+  "class": "轮",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "normal",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "enemy"
+    ],
+    "mechanics": {
+      "armorBreakDuration": 8,
+      "text": [
+        "近身单体轮击",
+        "物理破防 8 s"
+      ]
+    },
+    "areas": [],
+    "playerSees": "一记明确的轮击重击，目标身上碎甲，之后 8 s 有轻微破甲状态。",
+    "focus": "一记明确重击 + 目标碎甲反馈。",
+    "reuse": [
+      "Hit_Common"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：近身距离数值",
+      "待确认：8 s 破防期间是否需要常驻状态表现（建议极轻）"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

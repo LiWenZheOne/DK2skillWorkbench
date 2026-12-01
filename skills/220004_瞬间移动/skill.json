@@ -1,0 +1,49 @@
+{
+  "id": "220004",
+  "name": "瞬间移动",
+  "class": "通用",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": null,
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "已接入",
+    "targeting": [
+      "ground"
+    ],
+    "mechanics": {
+      "distance": 8,
+      "startFx": 0.5,
+      "endFx": 0.5,
+      "text": [
+        "朝鼠标方向瞬移 8 m",
+        "起点星光消散 0.5 s",
+        "位置切换",
+        "终点聚拢 0.5 s"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "line",
+        "anchor": "casterForward",
+        "length": 8,
+        "width": 0.2,
+        "effect": "range",
+        "label": "瞬移 8 m（示意线）"
+      }
+    ],
+    "playerSees": "起点化作星光散开，终点星光聚拢成人。",
+    "focus": "已接入，仅作星光语言参考。",
+    "reuse": [
+      "StarDissolve"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [],
+    "notes": "",
+    "tierNote": null
+  }
+}

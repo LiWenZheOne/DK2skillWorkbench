@@ -1,0 +1,38 @@
+{
+  "id": "220407",
+  "name": "制约喷泉",
+  "class": "水",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "normal",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "已有样例",
+    "targeting": [
+      "enemy"
+    ],
+    "mechanics": {
+      "freezeDuration": 2,
+      "freezeDurationPvP": 1.2,
+      "text": [
+        "单体受伤后被冻结、无法行动",
+        "2 s，PvP 1.2 s",
+        "受伤不解除"
+      ]
+    },
+    "areas": [],
+    "playerSees": "目标脚下喷泉上冲，随即整个人冰封；2 s（PvP 1.2 s）后冰壳碎开。",
+    "focus": "喷泉上冲、冰封成形、解除三个阶段；与藤曼（只缠脚）区分。",
+    "reuse": [],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：真实射程（施法距离）brief 未给"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

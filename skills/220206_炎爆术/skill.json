@@ -1,0 +1,35 @@
+{
+  "id": "220206",
+  "name": "炎爆术",
+  "class": "火",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "advanced",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "已接入",
+    "targeting": [
+      "enemy"
+    ],
+    "mechanics": {
+      "chargeTime": 0.8,
+      "burnDuration": 3,
+      "text": [
+        "0.8 s 蓄力的单体大火球",
+        "命中爆发后灼烧 3 s"
+      ]
+    },
+    "areas": [],
+    "playerSees": "蓄力 0.8 s 后一颗大火球命中爆发，目标灼烧 3 s。",
+    "focus": "已接入，以现有蓄力、释放、命中风格为参考。（现有 fireball 样例可参考）",
+    "reuse": [],
+    "exclusiveGroup": null,
+    "openQuestions": [],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

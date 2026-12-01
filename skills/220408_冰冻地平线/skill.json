@@ -1,0 +1,53 @@
+{
+  "id": "220408",
+  "name": "冰冻地平线",
+  "class": "水",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "ultimate",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "self",
+      "enemy",
+      "ally"
+    ],
+    "mechanics": {
+      "radius": 6,
+      "slow": "50%",
+      "slowDuration": 3,
+      "text": [
+        "以施法者为中心半径 6 m",
+        "敌人受伤并减速 50% 持续 3 s",
+        "友方同时回血"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "circle",
+        "anchor": "caster",
+        "radius": 6,
+        "effect": "control",
+        "label": "r 6 m · 敌伤减速 50% 3 s / 友方回血"
+      }
+    ],
+    "playerSees": "一圈寒潮从施法者扩散到 6 m：敌人身上结硬冰霜变慢，队友身上是柔和回流。",
+    "focus": "共享一次寒潮扩散，用敌方硬质冰霜和友方柔和回流区分两种结果。少数可华丽的大招之一。",
+    "reuse": [
+      "Area_Ground",
+      "Slow_Status",
+      "FrostMist"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：友方回血数值 / 是否包含自己"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

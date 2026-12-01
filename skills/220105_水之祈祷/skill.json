@@ -1,0 +1,37 @@
+{
+  "id": "220105",
+  "name": "水之祈祷",
+  "class": "轮",
+  "meta": {
+    "status": "待领取",
+    "owner": "",
+    "branch": "",
+    "tier": "normal",
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "self"
+    ],
+    "mechanics": {
+      "text": [
+        "激活时用武器水光表示",
+        "真正触发时抵消该次伤害",
+        "短促水膜回弹，可与普通闪避区分"
+      ]
+    },
+    "areas": [],
+    "playerSees": "武器带水光；抵消伤害时身上一层水膜一弹即散。",
+    "focus": "触发反馈与普通闪避区分。",
+    "reuse": [],
+    "exclusiveGroup": "轮·武器状态（冰之灵石/水之祈祷/火之祈祷/沙之祈祷 四选一互斥，同一时间仅一个武器状态，切换冷却 10 s）",
+    "openQuestions": [
+      "待确认：触发概率/次数",
+      "待确认：普通闪避的现有表现（用于区分）"
+    ],
+    "notes": "",
+    "tierNote": "提案"
+  }
+}

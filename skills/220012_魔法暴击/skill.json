@@ -1,0 +1,33 @@
+{
+  "id": "220012",
+  "name": "魔法暴击",
+  "class": "通用",
+  "meta": {
+    "status": "无需特效",
+    "owner": "",
+    "branch": "",
+    "tier": null,
+    "vfxStatus": "none",
+    "note": ""
+  },
+  "brief": {
+    "gameStatus": "被动",
+    "targeting": [],
+    "mechanics": {
+      "text": [
+        "火、土、水共享",
+        "提高暴击率"
+      ]
+    },
+    "areas": [],
+    "playerSees": "暴击时走共用暴击反馈。",
+    "focus": "",
+    "reuse": [
+      "Hit_Crit"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [],
+    "notes": "",
+    "tierNote": null
+  }
+}
