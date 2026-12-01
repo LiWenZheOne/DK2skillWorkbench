@@ -83,6 +83,70 @@ VFX.register(
         -0.109
       ]
     },
+    "PassHit": {
+      "parent": "TargetChest",
+      "localPosition": [
+        0,
+        0,
+        0
+      ],
+      "anim": [
+        {
+          "event": "Impact",
+          "note": "沿线命中点：每过一个目标跳一格（阶梯帧），第 0 格 = 主目标",
+          "keys": [
+            {
+              "t": 0,
+              "v": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.0166,
+              "v": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 0.0171,
+              "v": [
+                0.55,
+                -0.075,
+                -0.075
+              ]
+            },
+            {
+              "t": 0.0508,
+              "v": [
+                0.55,
+                -0.075,
+                -0.075
+              ]
+            },
+            {
+              "t": 0.0513,
+              "v": [
+                1.1,
+                -0.15,
+                -0.15
+              ]
+            },
+            {
+              "t": 1.085,
+              "v": [
+                1.1,
+                -0.15,
+                -0.15
+              ]
+            }
+          ]
+        }
+      ]
+    },
     "Target": {
       "position": [
         1.55,
@@ -127,6 +191,7 @@ VFX.register(
     "bladeColor": "#e6f6ff",
     "sigilSize": 0.7,
     "residueDuration": 0.7,
+    "lineTargets": 2,
     "hitOnly": 0
   },
   "skillParamsMeta": {
@@ -161,6 +226,13 @@ VFX.register(
       "max": 1.2,
       "step": 0.05
     },
+    "lineTargets": {
+      "label": "直线内目标数（预览排布，1–3）",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "note": "按 brief 打沿线所有敌人；第一个 = 主目标"
+    },
     "hitOnly": {
       "label": "只看命中（1 = 只播命中段，预览用）",
       "min": 0,
@@ -171,19 +243,19 @@ VFX.register(
   "paramBindings": [
     {
       "path": "timeline.eventTimes.Launch",
-      "expr": "hitOnly >= 0.5 ? 0 : windup"
+      "expr": "hitOnly >= 0.5 ? 0.02 : windup"
     },
     {
       "path": "timeline.eventTimes.Impact",
-      "expr": "(hitOnly >= 0.5 ? 0.08 : windup + thrustDuration * 0.5789)"
+      "expr": "((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * ((lineTargets >= 3 ? 1.0 : 1.55) - 0.45) / 1.9000)"
     },
     {
       "path": "timeline.phases[3].at",
-      "expr": "(hitOnly >= 0.5 ? 0.08 : windup + thrustDuration * 0.5789) + 0.15"
+      "expr": "((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * ((lineTargets >= 3 ? 1.0 : 1.55) - 0.45) / 1.9000) + 0.15"
     },
     {
       "path": "timeline.phases[4].at",
-      "expr": "(hitOnly >= 0.5 ? 0.08 : windup + thrustDuration * 0.5789) + residueDuration"
+      "expr": "((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * ((lineTargets >= 3 ? 1.0 : 1.55) - 0.45) / 1.9000) + residueDuration"
     },
     {
       "path": "emitters[Cast_Glint].enabled",
@@ -240,6 +312,106 @@ VFX.register(
     {
       "path": "emitters[Launch_Pierce].main.startColor.max",
       "expr": "bladeColor"
+    },
+    {
+      "path": "emitters[Impact_Hit/Flash].emission.bursts.0.cycles",
+      "expr": "lineTargets"
+    },
+    {
+      "path": "emitters[Impact_Hit/Flash].emission.bursts.0.interval",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342)"
+    },
+    {
+      "path": "emitters[Impact_Hit/Sparks].emission.bursts.0.cycles",
+      "expr": "lineTargets"
+    },
+    {
+      "path": "emitters[Impact_Hit/Sparks].emission.bursts.0.interval",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342)"
+    },
+    {
+      "path": "hierarchy.Target.position.0",
+      "expr": "lineTargets >= 3 ? 1.0 : 1.55"
+    },
+    {
+      "path": "hierarchy.ImpactGround.position.0",
+      "expr": "lineTargets >= 3 ? 1.0 : 1.55"
+    },
+    {
+      "path": "hierarchy.PassHit.anim.0.keys.1.t",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342) * 0.4995"
+    },
+    {
+      "path": "hierarchy.PassHit.anim.0.keys.2.t",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342) * 0.5000"
+    },
+    {
+      "path": "hierarchy.PassHit.anim.0.keys.3.t",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342) * 1.4995"
+    },
+    {
+      "path": "hierarchy.PassHit.anim.0.keys.4.t",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342) * 1.5000"
+    },
+    {
+      "path": "hierarchy.PassHit.anim.0.keys.5.t",
+      "expr": "Math.max(thrustDuration * 0.55 / 1.9000, 0.0342) * 3.4995"
+    },
+    {
+      "path": "actors.0.position.0",
+      "expr": "lineTargets >= 3 ? 1.0 : 1.55"
+    },
+    {
+      "path": "labels[1].text",
+      "expr": "'主目标 @ ' + (lineTargets >= 3 ? 1.0 : 1.55).toFixed(2) + ' m（第一个被刺中：完整命中）'"
+    },
+    {
+      "path": "actors.1.position.0",
+      "expr": "lineTargets >= 3 ? 1.55 : 2.1"
+    },
+    {
+      "path": "actors.1.position.1",
+      "expr": "lineTargets >= 2 ? 0 : -20"
+    },
+    {
+      "path": "labels[4].position.0",
+      "expr": "lineTargets >= 3 ? 1.55 : 2.1"
+    },
+    {
+      "path": "labels[4].text",
+      "expr": "'沿线目标 @ ' + (lineTargets >= 3 ? '1.55' : '2.10') + ' m（短闪 + 碎火花）'"
+    },
+    {
+      "path": "labels[4].position.1",
+      "expr": "lineTargets >= 2 ? 2.6 : -20"
+    },
+    {
+      "path": "actors.2.position.1",
+      "expr": "lineTargets >= 3 ? 0 : -20"
+    },
+    {
+      "path": "labels[5].position.1",
+      "expr": "lineTargets >= 3 ? 3.0 : -20"
+    },
+    {
+      "path": "emitters[Impact_Hit/Flash].renderer.material",
+      "expr": "'M_220101_HitGlowTop'"
+    },
+    {
+      "path": "emitters[Impact_Hit/Flash].main.startSize.0",
+      "expr": "0.8"
+    },
+    {
+      "path": "emitters[Impact_Hit/Flash].main.startSize.1",
+      "expr": "0.8"
+    },
+    {
+      "path": "emitters[Impact_Hit/Sparks].main.startSpeed.0",
+      "expr": "1.4"
+    },
+    {
+      "path": "emitters[Impact_Hit/Sparks].main.startSpeed.1",
+      "expr": "2.6"
     },
     {
       "path": "emitters[Impact_Hit/Flash].main.startColor.min",
@@ -328,6 +500,53 @@ VFX.register(
           "}"
         ]
       }
+    },
+    "M_220101_HitGlowTop": {
+      "shader": "VFX/ParticleAdditive",
+      "blend": {
+        "mode": "Additive",
+        "src": "One",
+        "dst": "One"
+      },
+      "zWrite": false,
+      "cull": "Off",
+      "renderQueue": "Transparent",
+      "properties": {
+        "_MainTex": "ST_Glow",
+        "_Intensity": 1.2,
+        "_HotColor": "#fff4dc",
+        "_HotBoost": 1
+      },
+      "glsl": {
+        "vertex": [
+          "// Shared particle vertex stage (see shaderLibrary.VFXParticleVertex).",
+          "#include \"VFXParticleVertex\""
+        ],
+        "fragment": [
+          "// ===== VFX/ParticleAdditive : FRAGMENT  ->  URP particle shader, Blend One One, ZWrite Off =====",
+          "// _MainTex: R = intensity, A = mask (procedural flipbook atlas). Flipbook blending = lerp of 2 frames.",
+          "uniform sampler2D _MainTex;           // TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);",
+          "uniform float _Intensity;",
+          "uniform vec3  _HotColor;              // [HDR] colour of the hottest texels",
+          "uniform float _HotBoost;",
+          "",
+          "varying vec2  vUv0;",
+          "varying vec2  vUv1;",
+          "varying float vBlend;",
+          "varying vec4  vColor;",
+          "",
+          "void main() {",
+          "    // URP: half4 t = lerp(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv0), SAMPLE_TEXTURE2D(..., uv1), animBlend);",
+          "    vec4 t = mix(texture2D(_MainTex, vUv0), texture2D(_MainTex, vUv1), vBlend);",
+          "    float m = t.r;",
+          "    float a = clamp(t.a * vColor.a, 0.0, 1.0);",
+          "    vec3 col = vColor.rgb * m * _Intensity + _HotColor * pow(m, 4.0) * _HotBoost * vColor.a;",
+          "    gl_FragColor = vec4(col * a, a);  // premultiplied -> Blend One One",
+          "}"
+        ]
+      },
+      "zTest": "Always",
+      "unity": "= 共用 SM_Glow，只把 ZTest 改成 Always：穿透时短闪在目标身体里面，不这样会被假人 / 模型挡住。"
     },
     "M_220101_StarGlintTop": {
       "shader": "VFX/220101_StarGlint",
@@ -435,6 +654,24 @@ VFX.register(
       "position": [
         2.1,
         0,
+        0
+      ],
+      "facing": 3.141592653589793
+    },
+    {
+      "kind": "enemy",
+      "position": [
+        2.1,
+        -20,
+        0
+      ],
+      "facing": 3.141592653589793
+    },
+    {
+      "kind": "enemy",
+      "position": [
+        1.55,
+        0,
         -1.5
       ],
       "facing": 3.1
@@ -472,20 +709,36 @@ VFX.register(
     {
       "text": "界外（直线外不受击）",
       "position": [
-        2.1,
+        1.55,
         2.1,
         -1.5
+      ]
+    },
+    {
+      "text": "沿线目标 @ 2.10 m（短闪 + 碎火花）",
+      "position": [
+        2.1,
+        2.6,
+        0
+      ]
+    },
+    {
+      "text": "沿线目标 @ 2.10 m（短闪 + 碎火花）",
+      "position": [
+        2.1,
+        -20,
+        0
       ]
     }
   ],
   "previewCamera": {
     "target": [
-      1.35,
-      0.9,
-      0
+      1.45,
+      0.8,
+      -0.4
     ],
-    "dist": 4.6,
-    "el": 50
+    "dist": 5,
+    "el": 64
   },
   "emitters": [
     {
@@ -1291,9 +1544,13 @@ VFX.register(
     {
       "preset": "Hit_Common",
       "name": "Impact_Hit",
-      "parent": "TargetChest",
+      "parent": "PassHit",
       "playOn": "Impact",
       "role": "impact",
+      "repeat": {
+        "count": 2,
+        "interval": 0.0342
+      },
       "override": {
         "main": {
           "startColor": {

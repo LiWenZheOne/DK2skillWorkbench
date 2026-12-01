@@ -2,6 +2,7 @@
 // 220101 致命爆发（轮 · normal）。只做技能本体与命中表现，不含角色模型 / 动作（用户 t21u：模型和动作还没同步）。
 import fs from 'fs';
 import { base, curve } from '../../../core/src/effect.mjs';
+import { materials as SHARED_MATS } from '../../../core/src/shared.mjs';
 const sh = (f) => fs.readFileSync(new URL('../../../core/src/shaders/' + f, import.meta.url), 'utf8').replace(/\s+$/, '').split('\n');
 const OUT = new URL('../220101.js', import.meta.url);
 const grad = (colorKeys, alphaKeys) => ({ colorKeys: colorKeys.map(([t, color]) => ({ t, color })), alphaKeys: alphaKeys.map(([t, alpha]) => ({ t, alpha })) });
@@ -19,9 +20,21 @@ END[1] = WEAPON[1] + slope * (END[0] - WEAPON[0]); END[2] = WEAPON[2] + (0 - WEA
 const PATH = [END[0] - WEAPON[0], END[1] - WEAPON[1], END[2] - WEAPON[2]];
 const AIM = [+(Math.asin(-PATH[1] / Math.hypot(...PATH)) * 180 / Math.PI).toFixed(2), +(Math.atan2(PATH[0], PATH[2]) * 180 / Math.PI).toFixed(2), 0];   // cone +Z → 刺痕方向
 const HIT_FRAC = (TARGET_X - WEAPON[0]) / PATH[0];          // 刺尖走到目标的比例
+// 穿透（用户 t22u 定：按 brief 打沿线所有敌人）。预览目标排布：lineTargets = 1 / 2 / 3（默认 2）
+//   1：主目标 1.55 m；2：主目标 1.55 m + 第二个 2.1 m；3：主目标 1.0 m + 1.55 m + 2.1 m（间距 0.55 m，都在 0.35–2.35 m 直线内）
+const SPACING = 0.55, LAST_X = 2.1;
+const tipAt = (x) => (x - WEAPON[0]) / PATH[0];             // 刺尖到 x 的时间比例（× thrustDuration）
+const PRIMARY_X = 'lineTargets >= 3 ? 1.0 : 1.55';
+// 沿线命中点 PassHit：挂在主目标胸口，Impact 后按“刺尖经过下一个目标”的间隔逐格跳到下一个目标（阶梯关键帧），
+// Hit_Common 每次 burst 正好落在当前目标上。真实间隔 = 刺尖走 0.55 m 的时间（0.08 s 刺击 ≈ 23 ms）；
+// 预览按 60 Hz 步进，间隔小于 2 帧会错位，所以预览里取 max(真实间隔, 34 ms)。Unity：服务器每个命中目标一条 Hit 事件，各自生成即可。
+const STEP_V = PATH.map(c => +(c * SPACING / PATH[0]).toFixed(4));
+const PASS_I = Math.max(0.08 /* = P.thrustDuration 默认 */ * SPACING / PATH[0], 0.0342);
+const passKeys = (I) => [0, 1, 2].flatMap(k => [{ t: k === 0 ? 0 : +(I * (k - 0.5)).toFixed(4), v: STEP_V.map(c => +(c * k).toFixed(4)) }, { t: +(I * (k + 0.5) - 0.0005 + (k === 2 ? 1 : 0)).toFixed(4), v: STEP_V.map(c => +(c * k).toFixed(4)) }]);
+const PASS_I_EXPR = `Math.max(thrustDuration * ${SPACING} / ${PATH[0].toFixed(4)}, 0.0342)`;
 
 // ---- 技能参数（提案）
-const P = { windup: 0.16, thrustDuration: 0.08, bladeColor: '#e6f6ff', sigilSize: 0.7, residueDuration: 0.7, hitOnly: 0 };
+const P = { windup: 0.16, thrustDuration: 0.08, bladeColor: '#e6f6ff', sigilSize: 0.7, residueDuration: 0.7, lineTargets: 2, hitOnly: 0 };
 const tLaunch = P.windup, tImpact = +(P.windup + P.thrustDuration * HIT_FRAC).toFixed(3);
 const BLADE = '#e6f6ff', STARBLUE = '#9fd0ff', STEEL = '#7fa8b8', STEEL_DARK = '#2e3a42', SPARK_WARM = '#ffd9a0';
 
@@ -91,8 +104,9 @@ const emitters = [
     sizeOverLifetime: { enabled: true, curve: curve([[0, 1], [1, 0.55]]) },
     textureSheetAnimation: { enabled: true, tilesX: 4, tilesY: 4, startFrame: [3, 3], frameOverTime: curve([[0, 0], [1, 0]]), flipbookBlending: false },
     renderer: { renderMode: 'StretchedBillboard', material: 'SM_Smoke', blendMode: 'AlphaBlended', sortingOrder: 2, lengthScale: +(Math.hypot(...PATH) / 0.24 * 0.95).toFixed(2), velocityScale: 0 } }, { role: 'projectile', materialOverrides: { _GlowColor: '#5f86a8', _GlowIntensity: 0.9, _GlowFalloff: 1.5 } }),
-  // 4 命中（共用 Hit_Common，刃光着色）：0.12 s 短闪 + 少量火花
-  { preset: 'Hit_Common', name: 'Impact_Hit', parent: 'TargetChest', playOn: 'Impact', role: 'impact',
+  // 4 命中（共用 Hit_Common，刃光着色）：每个被刺穿的目标 0.12 s 短闪 + 6–8 颗碎火花
+  // 4b 穿透：同一个 Hit_Common 挂在刺尖上，刺尖每经过一个目标打一次（主目标 + 后面每个），repeat 次数 = 直线内目标数
+  { preset: 'Hit_Common', name: 'Impact_Hit', parent: 'PassHit', playOn: 'Impact', role: 'impact', repeat: { count: P.lineTargets, interval: +PASS_I.toFixed(4) },
     override: { main: { startColor: { min: P.bladeColor, max: '#fff0dc', alpha: 0.8 } } } },
   // 5 穿刺星：沿突刺方向拉长的四芒星，0.1 s，ZTest Always（不被目标身体挡住）
   X({ name: 'Impact_PierceStar', parent: 'TargetChest', playOn: 'Impact',
@@ -134,7 +148,7 @@ const emitters = [
 
 const B = (path, expr) => ({ path, expr });
 const cast = ['Cast_Glint', 'Launch_Pierce', 'Launch_DarkRift'];
-const tL = 'hitOnly >= 0.5 ? 0 : windup', tI = `(hitOnly >= 0.5 ? 0.08 : windup + thrustDuration * ${HIT_FRAC.toFixed(4)})`;
+const tL = 'hitOnly >= 0.5 ? 0.02 : windup', tI = `((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * ((${PRIMARY_X}) - ${WEAPON[0]}) / ${PATH[0].toFixed(4)})`;
 const paramBindings = [
   B('timeline.eventTimes.Launch', tL), B('timeline.eventTimes.Impact', tI),
   B('timeline.phases[3].at', `${tI} + 0.15`), B('timeline.phases[4].at', `${tI} + residueDuration`),
@@ -143,6 +157,15 @@ const paramBindings = [
   B('emitters[Launch_Pierce].main.startLifetime.0', 'thrustDuration'), B('emitters[Launch_Pierce].main.startLifetime.1', 'thrustDuration'),
   ...[0, 1, 2].map(i => B(`emitters[Launch_Pierce].velocityOverLifetime.linear.${i}`, `${PATH[i].toFixed(4)} / thrustDuration`)),
   ...['Cast_Glint', 'Launch_Pierce'].flatMap(n => [B(`emitters[${n}].main.startColor.min`, 'bladeColor'), B(`emitters[${n}].main.startColor.max`, 'bladeColor')]),
+  ...['Flash', 'Sparks'].flatMap(k => [B(`emitters[Impact_Hit/${k}].emission.bursts.0.cycles`, 'lineTargets'), B(`emitters[Impact_Hit/${k}].emission.bursts.0.interval`, PASS_I_EXPR)]),
+  B('hierarchy.Target.position.0', PRIMARY_X), B('hierarchy.ImpactGround.position.0', PRIMARY_X),
+  ...passKeys(1).slice(1).map((k, i) => B(`hierarchy.PassHit.anim.0.keys.${i + 1}.t`, `${PASS_I_EXPR} * ${(k.t).toFixed(4)}`)),
+  B('actors.0.position.0', PRIMARY_X), B('labels[1].text', `'主目标 @ ' + (${PRIMARY_X}).toFixed(2) + ' m（第一个被刺中：完整命中）'`),
+  B('actors.1.position.0', 'lineTargets >= 3 ? 1.55 : 2.1'), B('actors.1.position.1', 'lineTargets >= 2 ? 0 : -20'),
+  B('labels[4].position.0', 'lineTargets >= 3 ? 1.55 : 2.1'), B('labels[4].text', "'沿线目标 @ ' + (lineTargets >= 3 ? '1.55' : '2.10') + ' m（短闪 + 碎火花）'"), B('labels[4].position.1', 'lineTargets >= 2 ? 2.6 : -20'),
+  B('actors.2.position.1', 'lineTargets >= 3 ? 0 : -20'), B('labels[5].position.1', 'lineTargets >= 3 ? 3.0 : -20'),
+  B('emitters[Impact_Hit/Flash].renderer.material', "'M_220101_HitGlowTop'"), B('emitters[Impact_Hit/Flash].main.startSize.0', '0.8'), B('emitters[Impact_Hit/Flash].main.startSize.1', '0.8'),
+  B('emitters[Impact_Hit/Sparks].main.startSpeed.0', '1.4'), B('emitters[Impact_Hit/Sparks].main.startSpeed.1', '2.6'),   // 碎火花收短：沿线 3 目标时冲击半径仍 < 1.6 m
   B('emitters[Impact_Hit/Flash].main.startColor.min', 'bladeColor'), B('emitters[Impact_Hit/Sparks].main.startColor.min', 'bladeColor'),
   B('emitters[Impact_Sigil].main.startSize.0', 'sigilSize'), B('emitters[Impact_Sigil].main.startSize.1', 'sigilSize'),
   B('emitters[Linger_Residue].main.startLifetime.0', 'residueDuration * 0.75'), B('emitters[Linger_Residue].main.startLifetime.1', 'residueDuration'),
@@ -172,6 +195,7 @@ const def = {
     Caster: { position: [0, 0, 0] },
     Weapon_R: { parent: 'Caster', localPosition: WEAPON },
     LineEnd: { position: r3(END) },
+    PassHit: { parent: 'TargetChest', localPosition: [0, 0, 0], anim: [{ event: 'Impact', note: '沿线命中点：每过一个目标跳一格（阶梯帧），第 0 格 = 主目标', keys: passKeys(PASS_I) }] },
     Target: { position: [TARGET_X, 0, 0] },
     TargetChest: { parent: 'Target', localPosition: [0, CHEST_Y, 0] },
     ImpactPoint: { parent: 'Target', localPosition: [0, CHEST_Y, 0] },
@@ -185,6 +209,7 @@ const def = {
     bladeColor: { label: '刃光颜色' },
     sigilSize: { label: '碎星印大小', unit: 'm', min: 0.3, max: 1.0, step: 0.02 },
     residueDuration: { label: '残留时长', unit: 's', min: 0.3, max: 1.2, step: 0.05 },
+    lineTargets: { label: '直线内目标数（预览排布，1–3）', min: 1, max: 3, step: 1, note: '按 brief 打沿线所有敌人；第一个 = 主目标' },
     hitOnly: { label: '只看命中（1 = 只播命中段，预览用）', min: 0, max: 1, step: 1 },
   },
   paramBindings,
@@ -195,13 +220,14 @@ const def = {
   textures: {},
   materials: {
     M_220101_StarGlint: addMat('VFX/220101_StarGlint', { _Intensity: 0.9, _Stretch: 1.2 }, starFrag),
+    M_220101_HitGlowTop: { ...SHARED_MATS.SM_Glow, zTest: 'Always', unity: '= 共用 SM_Glow，只把 ZTest 改成 Always：穿透时短闪在目标身体里面，不这样会被假人 / 模型挡住。' },
     M_220101_StarGlintTop: addMat('VFX/220101_StarGlint', { _Intensity: 1.1, _Stretch: 2.2 }, starFrag, { zTest: 'Always', unity: 'ZTest Always：穿刺星贴在目标身上，0.1 s 极短，不被目标模型挡住。' }),
     M_220101_ShatterSigil: addMat('VFX/220101_ShatterSigil', { _Intensity: 0.8, _RingRadius: 0.72 }, sigilFrag, { zTest: 'Always', unity: 'ZTest Always：碎星印贴在目标胸口，低 α，0.55 s。' }),
   },
-  actors: [{ kind: 'enemy', position: [TARGET_X, 0, 0], facing: Math.PI }, { kind: 'enemy', position: [2.1, 0, -1.5], facing: 3.1 }],
+  actors: [{ kind: 'enemy', position: [TARGET_X, 0, 0], facing: Math.PI }, { kind: 'enemy', position: [LAST_X, 0, 0], facing: Math.PI }, { kind: 'enemy', position: [LAST_X, -20, 0], facing: Math.PI }, { kind: 'enemy', position: [1.55, 0, -1.5], facing: 3.1 }],
   labels: [{ text: '武器 Weapon_R（不显示角色）', node: 'Weapon_R', offset: [0, 0.35, 0], cls: 'me' }, { text: '目标假人 @ 1.55 m', node: 'Target', offset: [0, 2.15, 0] },
-    { text: '1 × 2 m 直线（身前起，占位）', position: [LINE_START + LINE_LEN / 2, 0.05, 0.85], cls: 'area damage' }, { text: '界外（直线外不受击）', position: [2.1, 2.1, -1.5] }],
-  previewCamera: { target: [1.35, 0.9, 0], dist: 4.6, el: 50 },
+    { text: '1 × 2 m 直线（身前起，占位）', position: [LINE_START + LINE_LEN / 2, 0.05, 0.85], cls: 'area damage' }, { text: '界外（直线外不受击）', position: [1.55, 2.1, -1.5] }, { text: '沿线目标 @ 2.10 m（短闪 + 碎火花）', position: [LAST_X, 2.6, 0] }, { text: '沿线目标 @ 2.10 m（短闪 + 碎火花）', position: [LAST_X, -20, 0] }],
+  previewCamera: { target: [1.45, 0.8, -0.4], dist: 5.0, el: 64 },
   emitters,
 };
 fs.writeFileSync(OUT, `// skills/220101_致命爆发/220101.js — 致命爆发（轮 · normal · vfxStatus = draft）
