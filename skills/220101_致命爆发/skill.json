@@ -3,9 +3,9 @@
   "name": "致命爆发",
   "class": "轮",
   "meta": {
-    "status": "待领取",
-    "owner": "",
-    "branch": "",
+    "status": "进行中",
+    "owner": "GrokBot",
+    "branch": "skill/220101",
     "tier": "normal",
     "vfxStatus": "none",
     "note": ""
