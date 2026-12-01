@@ -1,0 +1,51 @@
+{
+  "id": "220001",
+  "name": "灵魂吸收",
+  "class": "通用",
+  "meta": {
+    "status": "已通过",
+    "owner": "GrokBot",
+    "branch": "main",
+    "tier": "normal",
+    "vfxStatus": "approved",
+    "note": "2026-12-01 用户通过，已同步 DK2"
+  },
+  "brief": {
+    "gameStatus": "待设计",
+    "targeting": [
+      "corpse"
+    ],
+    "mechanics": {
+      "castRange": 3,
+      "text": [
+        "3 m 内对合格怪物尸体施放",
+        "魂流从尸体回到施法者",
+        "回蓝并消耗尸体"
+      ]
+    },
+    "areas": [
+      {
+        "kind": "ring",
+        "anchor": "caster",
+        "radius": 3,
+        "effect": "range",
+        "label": "施法距离 3 m"
+      }
+    ],
+    "playerSees": "一缕魂流从尸体飘回施法者，施法者回蓝，尸体随之消散。",
+    "focus": "表现来源（尸体）、流向（回到施法者）和尸体消失。",
+    "reuse": [
+      "Mana_Restore",
+      "SM_SoulWisp",
+      "SM_CorpseDissolve",
+      "helixPath"
+    ],
+    "exclusiveGroup": null,
+    "openQuestions": [
+      "待确认：回蓝数值（只影响反馈强弱，可不展示数字）",
+      "待确认：“合格怪物尸体”是否需要可吸收提示（如尸体微光）"
+    ],
+    "notes": "已确认：一次性施放、可被打断（Collapse 前打断 → 螺旋散开、尸体复原、不回蓝）；回蓝在 Collapse（点入手心）结算。；动作“跨步抬手”是本技能专属动画（用户已确认）。",
+    "tierNote": "已确认"
+  }
+}
