@@ -1,274 +1,371 @@
 // 本技能特效的生成脚本（可选）：node skills/220101_致命爆发/src/build.mjs  → 覆盖 ../220101.js
 // 220101 致命爆发（轮 · normal）。只做技能本体与命中表现，不含角色模型 / 动作（用户 t21u：模型和动作还没同步）。
-// draft 3（t23u）：细刺光换成“钻头状螺旋疾风”，加强打击感（预备收缩、硬闪帧、垂直冲击环、螺旋碎屑、旋转顿帧）。
+// draft 4（t24u–t26u）：按概念图 img/concept/v5/220101_v5_peak_large.png 重做——风系魔法、几乎透明、低亮度。
+//   透明气压锥（口宽尖细）+ 锥内 3 股毛边断续的螺旋风线拧成“钻头”，越近锥尖越紧；细风丝、小涡旋；淡黄尘成团贴锥口和边缘 + 贴地薄尘；
+//   锥尖撕碎；命中 = 小旋风裹身 + 碎风片后甩 + 不规则淡尘团。全部 Alpha / 预乘混合，无叠加发光、无泛光、无灯光、无震屏。
 import fs from 'fs';
 import { base, curve } from '../../../core/src/effect.mjs';
-import { materials as SHARED_MATS } from '../../../core/src/shared.mjs';
-const sh = (f) => fs.readFileSync(new URL('../../../core/src/shaders/' + f, import.meta.url), 'utf8').replace(/\s+$/, '').split('\n');
 const OUT = new URL('../220101.js', import.meta.url);
 const grad = (colorKeys, alphaKeys) => ({ colorKeys: colorKeys.map(([t, color]) => ({ t, color })), alphaKeys: alphaKeys.map(([t, alpha]) => ({ t, alpha })) });
 const X = (o, extra = {}) => { const e = base(o); if (e.renderer.trailMaterial === 'M_Trail') e.renderer.trailMaterial = 'SM_Trail';
   const { name, enabled, ...rest } = e; return { name, enabled, role: extra.role, ...rest, ...(extra.helixPath ? { helixPath: extra.helixPath } : {}), ...(extra.materialOverrides ? { materialOverrides: extra.materialOverrides } : {}) }; };
-const burst = (n) => ({ bursts: [{ time: 0, count: [n, n], cycles: 1, interval: 0.1, probability: 1 }] });
+const burst = (n, cycles = 1, interval = 0.1) => ({ bursts: [{ time: 0, count: Array.isArray(n) ? n : [n, n], cycles, interval, probability: 1 }] });
 
-// ---- 几何（预览布局）。brief 只给：1 × 2 m 窄直线，身前起算。其余都是美术提案。
-// draft 3：武器挂点放到胸口高度、正对目标，让钻头轴线 = 世界 +X（冲击环、螺旋碎屑都按这条轴算；Unity 里轴线 = 施法者正前方）。
+// ---- 几何（预览布局）。brief 只给：1 × 2 m 窄直线，身前起算，打沿线敌人。其余都是美术提案。
 const LINE_START = 0.35, LINE_LEN = 2, LINE_W = 1;          // 逻辑范围：施法者身前 0.35 m 起，长 2 m
 const CHEST_Y = 1.1, TARGET_X = 1.55;                        // 目标假人：近战距离 1.55 m，胸口 1.1 m
 const WEAPON = [0.45, CHEST_Y, 0];                           // Weapon_R 预览位置（不显示角色；Unity 里用武器挂点）
-const END = [LINE_START + LINE_LEN, CHEST_Y, 0];             // 直线末端 x = 2.35 m（钻尖停在这里）
+const END = [LINE_START + LINE_LEN, CHEST_Y, 0];             // 直线末端 x = 2.35 m（锥尖停在这里）
 const PATH = [END[0] - WEAPON[0], 0, 0];                     // 1.9 m，沿 +X
 const AIM = [0, 90, 0];                                      // cone +Z → +X
-const HIT_FRAC = (TARGET_X - WEAPON[0]) / PATH[0];           // 钻尖走到主目标的比例
+const HIT_FRAC = (TARGET_X - WEAPON[0]) / PATH[0];
 // 穿透（t22u）：打沿线所有敌人；lineTargets = 1 / 2 / 3（默认 2）
 //   1：主目标 1.55 m；2：1.55 m + 2.10 m；3：1.00 + 1.55 + 2.10 m（间距 0.55 m，都在 0.35–2.35 m 直线内）
 const SPACING = 0.55, LAST_X = 2.1;
 const PRIMARY_X = 'lineTargets >= 3 ? 1.0 : 1.55';
-// 沿线命中点 PassHit：挂在主目标胸口，Impact 后按“钻尖经过下一个目标”的间隔逐格跳（阶梯关键帧），每格打一次命中。
-// 真实间隔 = 钻尖走 0.55 m 的时间（0.06 s 成形 → ≈ 17 ms）；预览按 60 Hz 步进，小于 2 帧会落错位置，所以预览取 max(真实, 34 ms)。
+// 沿线命中点 PassHit：挂在主目标胸口，Impact 后按“锥尖经过下一个目标”的间隔逐格跳（阶梯关键帧），每格打一次命中。
+// 真实间隔 = 锥尖走 0.55 m 的时间（0.06 s 成形 → ≈ 17 ms）；预览按 60 Hz 步进，小于 2 帧会落错位置，所以预览取 max(真实, 34 ms)。
 const STEP_V = [SPACING, 0, 0];
 const PASS_I = 0.0342;
 const passKeys = (I) => [0, 1, 2].flatMap(k => [{ t: k === 0 ? 0 : +(I * (k - 0.5)).toFixed(4), v: STEP_V.map(c => +(c * k).toFixed(4)) }, { t: +(I * (k + 0.5) - 0.0005 + (k === 2 ? 1 : 0)).toFixed(4), v: STEP_V.map(c => +(c * k).toFixed(4)) }]);
 const PASS_I_EXPR = `Math.max(thrustDuration * ${SPACING} / ${PATH[0].toFixed(4)}, 0.0342)`;
 
-// ---- 技能参数（提案）
-const P = { windup: 0.1, thrustDuration: 0.06, holdDuration: 0.12, unwindDuration: 0.16, spinRate: 6, bladeColor: '#e6f6ff', sigilSize: 0.7, residueDuration: 0.6, lineTargets: 2, hitOnly: 0 };
-const TEAR = 0.16;                                            // 钻头散掉后，暗钢撕裂再留 0.16 s
-const drillLife = (p) => p.thrustDuration + p.holdDuration + p.unwindDuration + TEAR;
+// ---- 技能参数（提案；时间按 v5 概念图说明：0.06 s 成形 → 峰值 ≈ 0.13 s → 0.35–0.5 s 散完）
+const P = { windup: 0.07, thrustDuration: 0.06, holdDuration: 0.08, unwindDuration: 0.12, spinRate: 6, windAlpha: 1, dustAmount: 1, lineTargets: +(process.env.LINE_TARGETS || 1), hitOnly: 0 };
+const FADE = 0.1;                                             // 松开后风丝 / 尘再淡出 0.1 s
+const drillLife = (p) => p.thrustDuration + p.holdDuration + p.unwindDuration + FADE;
 const tLaunch = P.windup, tImpact = +(P.windup + P.thrustDuration * HIT_FRAC).toFixed(3);
-const BLADE = '#e6f6ff', STARBLUE = '#9fd0ff', STEEL = '#7fa8b8', STEEL_DARK = '#2e3a42';
+const WIND = '#cfc8b6', WIND_DIM = '#9e9888', DUST = '#a8895a', DUST_DIM = '#7d6a4c';
+const DRILL_W = 1.0;                                          // 面片宽 1.0 m（锥口直径约 0.8 m，留毛边空间；= 直线宽 1 m）
 
-// ---- 专属 shader（全部程序化，不需要贴图）
-const starFrag = [
-  '// ===== VFX/220101_StarGlint : FRAGMENT -> URP particle shader, Blend One One, ZWrite Off =====',
-  '// 程序化四芒星：沿 uv.x 的长芒（突刺方向）+ 短竖芒 + 小核。_Stretch 控制长芒长度。',
-  'uniform float _Intensity;', 'uniform float _Stretch;',
-  'varying vec2 vUv;', 'varying vec4 vColor;',
-  'void main() {',
-  '    vec2 p = (vUv - 0.5) * 2.0;',
-  '    float h = exp(-abs(p.y) * 38.0) * exp(-abs(p.x) * (4.0 / _Stretch));',
-  '    float v = exp(-abs(p.x) * 34.0) * exp(-abs(p.y) * 7.0) * 0.55;',
-  '    float core = exp(-dot(p, p) * 26.0) * 0.8;',
-  '    float m = clamp(h + v + core, 0.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, length(p)));',
-  '    float a = m * vColor.a;',
-  '    gl_FragColor = vec4(vColor.rgb * a * _Intensity, a);',
-  '}'];
-const sigilFrag = [
-  '// ===== VFX/220101_ShatterSigil : FRAGMENT -> URP particle shader, Blend One One, ZWrite Off, ZTest Always =====',
-  '// 魔灵碎星印（美术提案）：断开的细环 + 5 道从中心炸开的尖裂纹，裂纹在生命前 18% 由内向外长出，之后整体淡出。',
-  '// vAge = AgePercent（Custom Vertex Stream），vSeed = StableRandom.x（每次命中裂纹角度不同）。',
-  'uniform float _Intensity;', 'uniform float _RingRadius;',
-  'varying vec2 vUv;', 'varying vec4 vColor;', 'varying float vAge;', 'varying float vSeed;',
-  'void main() {',
-  '    vec2 p = (vUv - 0.5) * 2.0;',
-  '    float r = length(p);',
-  '    float ang = atan(p.y, p.x) / 6.2831853 + 0.5 + vSeed;',
-  '    float grow = smoothstep(0.0, 0.18, vAge);',
-  '    float d = abs(fract(ang * 5.0) - 0.5) * 2.0;',
-  '    float wedge = 1.0 - smoothstep(0.0, 0.10 * (1.0 - r) + 0.012, d * r);',
-  '    float rays = wedge * step(0.08, r) * (1.0 - smoothstep(0.55 * grow, 0.62 * grow + 0.01, r));',
-  '    float ring = exp(-pow((r - _RingRadius * mix(0.7, 1.0, grow)) * 30.0, 2.0));',
-  '    float gaps = step(0.28, fract(ang * 6.0 + vSeed * 3.0));',
-  '    float m = clamp(rays + ring * gaps * 0.7, 0.0, 1.0) * (1.0 - smoothstep(0.92, 1.0, r));',
-  '    float a = m * vColor.a;',
-  '    gl_FragColor = vec4(vColor.rgb * a * _Intensity, a);',
-  '}'];
-const drillFrag = [
-  '// ===== VFX/220101_SpiralDrill : FRAGMENT -> URP particle shader, Blend One OneMinusSrcAlpha (premultiplied), ZWrite Off =====',
-  '// 螺旋疾风钻头（美术提案）。一张 Stretched Billboard 面片铺满整条直线：vUv.y 0 = 武器端，1 = 钻尖；vUv.x = 横截面。',
-  '// 3 条扭转的风带 = 绕轴螺旋的侧视投影 x = R·cos(θ)，θ = 2π·turns·u − spin·t + k·120°；朝镜头一侧（sin θ > 0）更亮。',
-  '// 生命分段（vAge = AgePercent）：0 → _Form 钻尖从武器冲到直线末端（成形）；→ _HoldEnd 满长度高速旋转；→ _UnwindEnd 风带松开变粗、',
-  '// 断成一截截风痕并淡出；→ 1 只剩一线暗钢撕裂（预乘 Alpha：同一张面片既能加亮风带，也能压暗背景，不另开发射器）。',
-  '// 顿帧：主目标命中后旋转停 _Stop 秒（_ImpT = 命中时刻，秒），模拟 hit-stop；不动镜头。',
-  'uniform float _Intensity;', 'uniform float _Form;', 'uniform float _HoldEnd;', 'uniform float _UnwindEnd;', 'uniform float _Life;', 'uniform float _ImpT;', 'uniform float _Stop;',
-  'uniform float _Spin;', 'uniform float _Turns;', 'uniform vec3 _RibbonColor;', 'uniform vec3 _CoreColor;', 'uniform vec3 _DarkColor;',
-  'varying vec2 vUv;', 'varying vec4 vColor;', 'varying float vAge;',
-  'void main() {',
-  '    float u = vUv.y;',
-  '    float x = (vUv.x - 0.5) * 2.0;',
-  '    float t = vAge * _Life;',
-  '    float front = clamp(vAge / _Form, 0.0, 1.0);                       // 钻尖位置',
-  '    float un = clamp((vAge - _HoldEnd) / max(1e-4, _UnwindEnd - _HoldEnd), 0.0, 1.0);   // 松开 0..1',
-  '    float tear = clamp((vAge - _HoldEnd) / max(1e-4, 1.0 - _HoldEnd), 0.0, 1.0);        // 撕裂淡出 0..1',
-  '    if (u > front + 0.002) discard;',
-  '    // 轮廓：圆柱 + 尖锥钻头（末端 18%）+ 武器端收口；松开时变粗',
-  '    float prof = clamp((front - u) / 0.18, 0.0, 1.0);',
-  '    float R = 0.82 * mix(prof, sqrt(prof), 0.35) * smoothstep(0.0, 0.05, u) * (1.0 + un * 0.35);',
-  '    float ts = t - clamp(t - _ImpT, 0.0, _Stop);                       // 命中顿帧：旋转停一下',
-  '    float ph = 6.2831853 * _Spin * ts;',
-  '    float emis = 0.0;',
-  '    for (int k = 0; k < 3; k++) {',
-  '        float th = 6.2831853 * _Turns * u - ph + float(k) * 2.0943951 - un * 2.5 * u;',
-  '        float cx = R * cos(th);',
-  '        float facing = smoothstep(-0.35, 0.35, sin(th));',
-  '        float w = (0.05 + 0.11 * abs(sin(th))) * max(R, 0.08);',
-  '        float rib = exp(-pow((x - cx) / w, 2.0)) * mix(0.3, 1.0, facing);',
-  '        float dash = smoothstep(0.25, 0.6, fract(u * 6.0 + float(k) * 0.37 + ph * 0.08));',
-  '        emis += rib * mix(1.0, dash, smoothstep(0.0, 0.45, un));',
-  '    }',
-  '    float alive = 1.0 - smoothstep(0.35, 1.0, un);',
-  '    float core = exp(-x * x / max(1e-3, 0.06 * R * R)) * 0.45 * step(0.001, R) * (1.0 - un);',
-  '    float tip = exp(-pow((u - front) * 30.0, 2.0)) * exp(-x * x * 40.0) * mix(1.6, 0.7, step(0.999, front)) * (1.0 - un);',
-  '    float inside = 1.0 - smoothstep(R * 0.75, R + 0.02, abs(x));',
-  '    float dark = inside * 0.6 * (1.0 - tear);',
-  '    vec3 col = (_RibbonColor * emis * alive + _CoreColor * (core + tip)) * _Intensity * vColor.a;',
-  '    float a = clamp(dark * vColor.a, 0.0, 1.0);',
-  '    gl_FragColor = vec4(_DarkColor * a + col, a);',
-  '}'];
-const ringVert = ['// Mesh 模式（Quad）：粒子位置 / 缩放 / rotation.y 由 ParticleSystemRenderer 处理；这里只是标准变换。', 'varying vec2 vUv;',
-  'void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'];
-const ringFrag = [
-  '// ===== VFX/220101_ShockRing : FRAGMENT -> URP particle shader (Mesh Quad, 垂直于钻头轴线), Blend One One, ZWrite Off, ZTest Always =====',
-  '// 径向冲击环：一圈锐利细环 + 一层很淡的内盘。半径扩张靠 sizeOverLifetime，淡出靠 colorOverLifetime（_ParticleColor = 粒子颜色）。',
-  'uniform float _Intensity;', 'uniform vec4 _ParticleColor;', 'varying vec2 vUv;',
-  'void main() {',
-  '    vec2 p = (vUv - 0.5) * 2.0;',
-  '    float r = length(p);',
-  '    float ring = exp(-pow((r - 0.86) * 16.0, 2.0));',
-  '    float inner = (1.0 - smoothstep(0.0, 0.86, r)) * 0.12;',
-  '    float a = clamp((ring + inner) * _ParticleColor.a, 0.0, 1.0);',
-  '    gl_FragColor = vec4(_ParticleColor.rgb * a * _Intensity, a);',
-  '}'];
+// ---- 专属 shader（全部程序化，不需要贴图；都是 Alpha / 预乘混合，不加亮背景以外的东西 → 泛光 0）
+const G = (s) => s.replace(/^\n/, '').replace(/\s+$/, '').split('\n');
 const pvert = ['// Shared particle vertex stage (see shaderLibrary.VFXParticleVertex).', '#include "VFXParticleVertex"'];
-const addMat = (shader, props, frag, extra = {}) => Object.assign({ shader, blend: { mode: 'Additive', src: 'One', dst: 'One' }, zWrite: false, cull: 'Off', renderQueue: 'Transparent',
-  properties: props, glsl: { vertex: pvert, fragment: frag } }, extra);
-const DRILL_W = 0.5;                                          // 面片宽 0.5 m；风带最大半径 0.82 × 0.25 ≈ 0.2 m → 钻身直径约 0.4 m
+const windDrillFrag = G(`
+// ===== VFX/220101_WindDrill : FRAGMENT -> URP particle shader, Blend One OneMinusSrcAlpha (premultiplied), ZWrite Off =====
+// 风锥钻（概念 v5）。一张 Stretched Billboard 面片铺满整条直线：vUv.y 0 = 武器端（锥口），1 = 锥尖；vUv.x = 横截面（±0.5 m）。
+// 层次（全部低 α，浅灰风色 + 淡赭黄尘，没有任何加亮核心）：
+//   1 锥边：两条毛边断续的细线，口宽尖细（半径 _Mouth → 0）；2 汇聚风线：6 条贴着锥面向锥尖收拢的细线，断续、向前流动；
+//   3 螺旋钻：3 股绕轴风线 x = r·cos(θ)，θ = 2π·_Turns·(−ln(1 − 0.94 s)) − 2π·_Spin·t + k·120° → 越近锥尖圈越密（钻头）；
+//     每股粗细随噪声变化、带断口（gap）、毛边分叉（fray）、轻微抖动；第 3 股更淡；朝镜头一侧（sin θ > 0）更实；
+//   4 细风丝 / 小涡旋：噪声场的等值线，只在锥内和锥边附近、稀疏；5 黄尘：边缘和锥口成团成缕的淡尘 + 零星砂粒；
+//   6 锥尖撕碎：前沿被噪声打碎、拖出几根碎丝。
+// 生命分段（vAge = AgePercent）：0 → _Form 锥尖从武器冲到直线末端；→ _HoldEnd 满长度旋转；→ _UnwindEnd 螺旋松开、断口变多、锥变粗；→ 1 风丝淡出，尘最后散。
+#include "VFXNoise"
+uniform float _Intensity; uniform float _Form; uniform float _HoldEnd; uniform float _UnwindEnd; uniform float _Life;
+uniform float _Spin; uniform float _Turns; uniform float _Mouth; uniform float _Dust;
+uniform vec3 _WindColor; uniform vec3 _DustColor;
+varying vec2 vUv; varying vec4 vColor; varying float vAge; varying float vSeed;
+float ln1(float d, float w) { return exp(-(d * d) / max(1e-6, w * w)); }
+void main() {
+    float u = vUv.y;
+    float x = (vUv.x - 0.5) * 2.0;
+    float t = vAge * _Life;
+    float front = clamp(vAge / _Form, 0.0, 1.0);
+    float un = clamp((vAge - _HoldEnd) / max(1e-4, _UnwindEnd - _HoldEnd), 0.0, 1.0);
+    float fade = clamp((vAge - _UnwindEnd) / max(1e-4, 1.0 - _UnwindEnd), 0.0, 1.0);
+    float sd = vSeed * 13.0;
+    // 锥尖撕碎：前沿锯齿
+    float tn = vfx_noise3(vec3(x * 7.0, t * 25.0, sd));
+    float fr = front * (1.0 + (tn - 0.5) * 0.06);
+    if (u > fr + 0.035) discard;
+    float s = clamp(u / max(fr, 1e-3), 0.0, 1.0);
+    float R = _Mouth * pow(1.0 - s, 0.85) * (0.6 + 0.4 * sqrt(front)) * (1.0 + un * 0.3);
+    float wob = (vfx_noise3(vec3(u * 3.0, t * 7.0, sd + 2.0)) - 0.5) * 0.07 * (1.0 - s);
+    float xx = x - wob;
+    float ax = abs(xx);
+    float side = xx >= 0.0 ? 1.0 : -1.0;
+    // 1 锥边（毛边、断续、很淡）
+    float en = vfx_fbm(vec3(u * 6.0 - t * 6.0, side * 3.0, sd));
+    float edge = ln1(ax - R - (en - 0.5) * 0.07, 0.012 + 0.02 * en) * smoothstep(0.38, 0.62, en) * 0.8;
+    edge += ln1(ax - R * 1.08 - (en - 0.5) * 0.1, 0.008) * smoothstep(0.55, 0.75, en) * 0.25;   // 第二层更淡的外边
+    edge *= 1.0 - 0.6 * smoothstep(0.6, 1.0, s);   // 锥尖处边线汇到一起会显亮，压一下
+    // 2 汇聚风线
+    float streaks = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        float sf = -0.86 + fi * 0.345 + (vfx_noise3(vec3(fi * 3.1, u * 2.0, sd)) - 0.5) * 0.18;
+        float n = vfx_noise3(vec3(u * 5.0 - t * 16.0, fi * 7.3, sd + 3.0));
+        streaks += ln1(xx - R * sf, 0.006 + 0.007 * n) * smoothstep(0.42, 0.75, n) * (0.18 + 0.14 * fract(fi * 0.618));
+    }
+    // 3 螺旋钻（3 股）
+    float hel = 0.0;
+    float ph = 6.2831853 * _Spin * t;
+    float tw = _Turns * (0.8 * s - log(1.0 - 0.94 * s));
+    for (int k = 0; k < 3; k++) {
+        float fk = float(k);
+        float th = 6.2831853 * tw - ph + fk * 2.0943951 + (vfx_noise3(vec3(s * 4.0, fk * 5.0, t * 3.0 + sd)) - 0.5) * 0.8 - un * 3.0 * s;
+        float rh = R * 0.8 * (1.0 + (vfx_noise3(vec3(s * 9.0, fk + sd, t * 8.0)) - 0.5) * 0.3);
+        float cx = rh * cos(th);
+        float face = 0.2 + 0.8 * smoothstep(-0.4, 0.4, sin(th));
+        float thick = (0.007 + 0.026 * vfx_noise3(vec3(s * 5.0 + fk * 2.3, t * 4.0, sd))) * (0.45 + 0.55 * abs(sin(th))) * (0.4 + 0.6 * (1.0 - s));
+        float gn = vfx_noise3(vec3(s * 7.0 + fk * 11.0, t * 9.0, sd + 1.0));
+        float gap = smoothstep(0.24 + 0.4 * un, 0.4 + 0.4 * un, gn);
+        float fray = ln1(xx - cx - thick * 2.6 * side, thick * 0.4) * smoothstep(0.55, 0.8, vfx_noise3(vec3(s * 13.0, fk * 3.0, t * 10.0)));
+        float str = (ln1(xx - cx, thick) + fray * 0.7) * gap * face;
+        float th2 = th + 0.35 + (vfx_noise3(vec3(s * 6.0, fk * 9.0, t * 5.0)) - 0.5) * 0.6;   // 每股旁边一根更细的毛丝
+        float gap2 = smoothstep(0.45, 0.6, vfx_noise3(vec3(s * 9.0 + fk * 4.0, t * 11.0, sd + 7.0)));
+        float hair = ln1(xx - rh * 1.06 * cos(th2), 0.0045) * gap2 * (0.2 + 0.8 * smoothstep(-0.4, 0.4, sin(th2))) * 0.4;
+        hel += (str + hair) * (k == 2 ? 0.35 : 0.75);
+    }
+    float tipZone = smoothstep(0.8, 1.0, s);
+    hel *= mix(1.0, smoothstep(0.35, 0.65, tn), tipZone);
+    // 4 细风丝 / 小涡旋（噪声等值线，稀疏）
+    float fn = vfx_fbm(vec3(u * 4.0 - t * 8.0, xx * 2.2, sd * 0.7 + t * 2.0));
+    float fil = 1.0 - smoothstep(0.0, 0.03, abs(fract(fn * 7.0) - 0.5));
+    float near = 1.0 - smoothstep(R * 0.85, R * 1.5 + 0.06, ax);
+    fil *= near * smoothstep(0.36, 0.62, vfx_noise3(vec3(u * 3.0, xx * 3.0, sd + 5.0 + t * 3.0))) * 0.38;
+    // 6 锥尖碎丝：超过前沿的几根短丝
+    float over = clamp((u - fr) / 0.035, 0.0, 1.0);
+    float tear = ln1(xx - (tn - 0.5) * 0.12, 0.008) * (1.0 - over) * step(fr, u) * 0.5 + ln1(xx + 0.05 - (tn - 0.5) * 0.2, 0.006) * (1.0 - over) * step(fr, u) * 0.3;
+    // 5 黄尘：锥口和边缘成团成缕，零星砂粒
+    float dn = vfx_fbm(vec3(u * 8.0 - t * 5.0, xx * 6.0, sd + 9.0));
+    float streak = vfx_noise3(vec3(u * 2.5 - t * 4.0, xx * 16.0, sd + 4.0));
+    float band = ln1(ax - R * 0.95, 0.07 + 0.1 * (1.0 - s));
+    float mouthM = mix(0.35, 1.0, pow(1.0 - s, 1.5));
+    float dust = band * smoothstep(0.46, 0.78, dn) * mix(0.5, 1.0, streak) * mouthM * 0.45;
+    vec2 gc = vec2(u * 95.0, xx * 30.0);
+    vec2 gi = floor(gc); vec2 gf = fract(gc) - 0.5;
+    float gh = vfx_hash31(vec3(gi, sd));
+    float grit = step(0.975, gh) * (1.0 - smoothstep(0.12, 0.3, length(gf))) * (band + 0.3 * near) * 0.45;
+    // 合成：风 = 浅灰，尘 = 淡赭黄。α 都很低，结果只比背景亮一点
+    float form = smoothstep(0.0, 0.2, vAge / _Form) * smoothstep(0.0, 0.05 + 0.08 * en, u);   // 锥口不留硬边
+    float windA = clamp((edge + streaks + hel + fil + tear) * form * (1.0 - fade) * (1.0 - 0.35 * un), 0.0, 1.0) * 0.6 * _Intensity * vColor.a;
+    float dustA = clamp((dust + grit) * form * (1.0 - 0.75 * fade), 0.0, 1.0) * _Dust * vColor.a;
+    float a = windA + dustA * (1.0 - windA);
+    vec3 col = _WindColor * windA + _DustColor * dustA * (1.0 - windA);
+    gl_FragColor = vec4(col, a);
+}`);
+const windStreakFrag = G(`
+// ===== VFX/220101_WindStreak : FRAGMENT -> URP particle shader, Blend One OneMinusSrcAlpha (premultiplied), ZWrite Off =====
+// 一根细风丝（Stretched Billboard）：两头尖、中间略粗，带噪声断口和一点弯；vSeed 让每根形状不同。颜色 = 粒子颜色（风灰或尘黄），α 很低。
+#include "VFXNoise"
+uniform float _Intensity; uniform float _Bend;
+varying vec2 vUv; varying vec4 vColor; varying float vSeed; varying float vAge;
+void main() {
+    float v = vUv.y;
+    float x = (vUv.x - 0.5) * 2.0;
+    float c = sin(v * 3.14159) * _Bend * (vSeed - 0.5) * 2.0;
+    float w = 0.12 + 0.28 * sin(v * 3.14159);
+    float n = vfx_noise3(vec3(v * 6.0, vSeed * 17.0, vAge * 3.0));
+    float l = exp(-pow((x - c) / w, 2.0)) * smoothstep(0.0, 0.25, v) * smoothstep(1.0, 0.6, v) * smoothstep(0.25, 0.5, n);
+    float l2 = exp(-pow((x - c - 0.45) / (w * 0.4), 2.0)) * smoothstep(0.6, 0.85, n) * 0.5;   // 毛边分叉
+    float a = clamp((l + l2) * vColor.a * _Intensity, 0.0, 1.0);
+    gl_FragColor = vec4(vColor.rgb * a, a);
+}`);
+const windCurlFrag = G(`
+// ===== VFX/220101_WindCurl : FRAGMENT -> URP particle shader, Blend One OneMinusSrcAlpha (premultiplied), ZWrite Off =====
+// 小涡旋 / 卷起的风丝（Billboard）：一段向内卷的螺线，生命前 40% 画出来、后 60% 从尾巴开始擦掉；粗细不均、带断口。
+#include "VFXNoise"
+uniform float _Intensity;
+varying vec2 vUv; varying vec4 vColor; varying float vSeed; varying float vAge;
+void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    float ang = atan(p.y, p.x) / 6.2831853 + 0.5;            // 0..1
+    float a = 0.0;
+    for (int k = 0; k < 2; k++) {                              // 螺线两圈：r = 0.25 + 0.55 · (ang + k) / 2
+        float g = (ang + float(k)) / 2.0;
+        float rs = 0.22 + 0.62 * g;
+        float drawn = step(g, smoothstep(0.0, 0.4, vAge)) * step(smoothstep(0.4, 1.0, vAge) * 0.9, g);
+        float n = vfx_noise3(vec3(g * 9.0, vSeed * 11.0, 0.0));
+        float w = 0.03 + 0.05 * n * g;
+        a += exp(-pow((r - rs) / w, 2.0)) * drawn * smoothstep(0.25, 0.45, n);
+    }
+    a = clamp(a * vColor.a * _Intensity, 0.0, 1.0) * (1.0 - smoothstep(0.92, 1.0, r));
+    gl_FragColor = vec4(vColor.rgb * a, a);
+}`);
+const whirlFrag = G(`
+// ===== VFX/220101_Whirl : FRAGMENT -> URP particle shader (Horizontal Billboard，平躺在目标胸口高度), Blend One OneMinusSrcAlpha, ZWrite Off =====
+// 裹住目标的小旋风：3 段断开的螺旋弧（半径 0.5 → 0.9，粗细不均），一部分弧沾一点淡黄尘。平面和目标身体相交 → 前半圈在身前、后半圈被身体挡住。
+// 旋转靠 rotationOverLifetime（iRot），扩张靠 sizeOverLifetime，淡出靠 colorOverLifetime。
+#include "VFXNoise"
+uniform float _Intensity; uniform vec3 _DustColor;
+varying vec2 vUv; varying vec4 vColor; varying float vSeed; varying float vAge;
+void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    float ang = atan(p.y, p.x) / 6.2831853 + 0.5;
+    float wind = 0.0, dust = 0.0;
+    for (int k = 0; k < 3; k++) {
+        float fk = float(k);
+        float g = fract(ang + fk * 0.37 + vSeed);
+        float rs = 0.5 + fk * 0.16 + g * 0.1 + vAge * 0.06;
+        float n = vfx_noise3(vec3(g * 7.0 + fk * 5.0, vSeed * 9.0, vAge * 2.0));
+        float w = 0.012 + 0.035 * n;
+        float arc = smoothstep(0.15, 0.3, g) * smoothstep(0.92, 0.65, g) * smoothstep(0.36, 0.56, n);
+        float l = exp(-pow((r - rs) / w, 2.0)) * arc;
+        wind += l * (k == 2 ? 0.5 : 1.0);
+        dust += exp(-pow((r - rs - 0.04) / (w * 3.0), 2.0)) * arc * smoothstep(0.6, 0.85, vfx_noise3(vec3(g * 15.0, fk, vSeed * 3.0))) * 0.35;
+    }
+    float wa = clamp(wind * vColor.a * _Intensity, 0.0, 1.0);
+    float da = clamp(dust * vColor.a, 0.0, 1.0) * (1.0 - wa);
+    gl_FragColor = vec4(vColor.rgb * wa + _DustColor * da, wa + da);
+}`);
+const groundSweepFrag = G(`
+// ===== VFX/220101_GroundSweep : FRAGMENT -> URP particle shader (Horizontal Billboard，贴地), Blend One OneMinusSrcAlpha, ZWrite Off =====
+// 锥下贴地扫起的一层薄尘：沿 +X 拉长的条状噪声，口宽（武器下方）尖细（直线末端），从武器端向前铺开（_Form），之后被风吹散淡出。
+#include "VFXNoise"
+uniform float _Intensity; uniform float _Form; uniform float _Life;
+varying vec2 vUv; varying vec4 vColor; varying float vSeed; varying float vAge;
+void main() {
+    float u = vUv.x;                       // 0 = 武器下方，1 = 直线末端
+    float z = (vUv.y - 0.5) * 2.0;
+    float t = vAge * _Life;
+    float front = clamp(vAge / _Form, 0.0, 1.0);
+    float hw = mix(0.75, 0.12, u) * (1.0 + vAge * 0.4);
+    float m = (1.0 - smoothstep(hw * 0.5, hw, abs(z))) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(front - 0.1, front, u));
+    float n = vfx_fbm(vec3(u * 3.0 - t * 2.5, z * 9.0, vSeed * 7.0));
+    float s = vfx_noise3(vec3(u * 1.5 - t * 3.0, z * 22.0, vSeed * 3.0));
+    float a = m * smoothstep(0.45, 0.8, n) * mix(0.4, 1.0, s) * vColor.a * _Intensity;
+    gl_FragColor = vec4(vColor.rgb * a, a);
+}`);
+const PM = { mode: 'Premultiplied', src: 'One', dst: 'OneMinusSrcAlpha' };
+const mat = (shader, props, frag, extra = {}) => Object.assign({ shader, blend: { ...PM }, zWrite: false, cull: 'Off', renderQueue: 'Transparent', properties: props, glsl: { vertex: pvert, fragment: frag } }, extra);
 
-const drillU = (p) => { const L = drillLife(p); return { _Form: p.thrustDuration / L, _HoldEnd: (p.thrustDuration + p.holdDuration) / L, _UnwindEnd: (p.thrustDuration + p.holdDuration + p.unwindDuration) / L, _Life: L, _ImpT: p.thrustDuration * HIT_FRAC }; };
-const D0 = drillU(P);
-
+const D0 = (p) => { const L = drillLife(p); return { _Form: p.thrustDuration / L, _HoldEnd: (p.thrustDuration + p.holdDuration) / L, _UnwindEnd: (p.thrustDuration + p.holdDuration + p.unwindDuration) / L, _Life: L }; };
+const DU = D0(P);
+const SWEEP_LIFE = 0.4;
 const emitters = [
-  // 1 蓄势（缩短到 0.10 s）：刃尖四芒星先张开，最后 0.03 s 猛地“捏”成一个亮点（预备动作），然后出钻
-  X({ name: 'Cast_Glint', parent: 'Weapon_R', playOn: 'Cast',
-    main: { startLifetime: [P.windup, P.windup], startSize: [0.6, 0.6], startRotation: [0, 0], startColor: { min: P.bladeColor, max: P.bladeColor, alpha: 0.9 }, maxParticles: 1, simulationSpace: 'Local' },
-    emission: burst(1), shape: { enabled: false },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, STARBLUE], [0.6, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.35, 0.75], [0.7, 0.9], [1, 1]]) },
-    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.3], [0.6, 1.1], [0.72, 1.15], [1, 0.12]]) },
-    renderer: { renderMode: 'Billboard', material: 'M_220101_StarGlint', sortingOrder: 6 } }, { role: 'cast', materialOverrides: { _Intensity: 1.0, _Stretch: 1.3 } }),
-  // 2 螺旋疾风钻头：一张面片（专属 shader）——0.06 s 从武器冲到直线末端成形，满长度旋转 0.12 s，再 0.16 s 松开断成风痕，最后一线暗钢撕裂
-  X({ name: 'Drill_Core', parent: 'LineEnd', playOn: 'Launch',
+  // 1 蓄势 0.07 s：不用星光，改成武器前一小股气流向内收（6 根细风丝从 0.45 m 外卷向刃口），α 很低
+  X({ name: 'Cast_AirGather', parent: 'Weapon_R', playOn: 'Cast',
+    main: { startLifetime: [P.windup, P.windup], startSpeed: [0, 0], startSize: [0.03, 0.05], startColor: { min: WIND, max: WIND_DIM, alpha: 0.55 }, maxParticles: 8, simulationSpace: 'World' },
+    emission: burst(6), shape: { shapeType: 'Sphere', radius: 0.42, radiusThickness: 0.15, position: [0.12, 0, 0] },
+    velocityOverLifetime: { enabled: true, linear: [0, 0, 0], orbital: [0, 0, 0], radial: -5.5, space: 'World' },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.4, 1], [1, 0.2]]) },
+    renderer: { renderMode: 'StretchedBillboard', material: 'M_220101_WindStreak', sortingOrder: 6, lengthScale: 3, velocityScale: 0.03 } }, { role: 'cast', materialOverrides: { _Intensity: 1, _Bend: 0.5 } }),
+  // 2 风锥钻：一张面片（专属 shader）画锥边 / 汇聚风线 / 3 股螺旋 / 细风丝 / 黄尘 / 撕碎的锥尖
+  X({ name: 'Drill_WindCone', parent: 'LineEnd', playOn: 'Launch',
     main: { startLifetime: [drillLife(P), drillLife(P)], startSpeed: [0.01, 0.01], startSize: [DRILL_W, DRILL_W], startRotation: [0, 0], startColor: { min: '#ffffff', max: '#ffffff', alpha: 1 }, maxParticles: 1, simulationSpace: 'World' },
     emission: burst(1), shape: { shapeType: 'Cone', angle: 0, radius: 0, rotation: AIM },
-    renderer: { renderMode: 'StretchedBillboard', material: 'M_220101_SpiralDrill', sortingOrder: 5, lengthScale: +(PATH[0] / DRILL_W).toFixed(3), velocityScale: 0 } },
-    { role: 'projectile', materialOverrides: { _Intensity: 1.25, _Spin: P.spinRate, _Turns: 4, _Stop: 0.035, ...D0 } }),
-  // 3 绕轴高速旋转的风痕：HelixPath，3 股，每颗 0.1 s 从武器沿螺旋冲到钻尖（半径 0.2 m，钻尖处收到 0.05 m），成形 + 旋转期间持续发
-  X({ name: 'Drill_Streaks', parent: 'Weapon_R', playOn: 'Launch',
-    main: { duration: P.thrustDuration + P.holdDuration, looping: false, startLifetime: [0.105, 0.105], startSpeed: [0, 0], startSize: [0.03, 0.045], startColor: { min: P.bladeColor, max: STARBLUE, alpha: 1 }, maxParticles: 24, simulationSpace: 'World' },
-    emission: { enabled: true, rateOverTime: 130, bursts: [{ time: 0, count: [3, 3], cycles: 1, interval: 0.1, probability: 1 }] }, shape: { enabled: false },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [0.6, STARBLUE], [1, STEEL]], [[0, 0], [0.12, 1], [0.75, 0.8], [1, 0]]) },
-    renderer: { renderMode: 'StretchedBillboard', material: 'SM_Spark', sortingOrder: 7, lengthScale: 1, velocityScale: 0.012 } },
-    { role: 'projectile', materialOverrides: { _Intensity: 1.3 }, helixPath: { enabled: true, target: 'LineEnd', axisFrom: 'Weapon_R', axisControl: null, pullOn: 'Launch', minHold: 0, stagger: 0,
-      durationStart: 0.1, durationEnd: 0.1, accelWindow: 1, turns: 1.4, startRadius: 0.2, endRadius: 0.05, radiusShrinkOverTime: 0, radiusPower: 6, spinPower: 1, strands: 3, strandJitter: 0.35,
-      spinRate: P.spinRate, spinRateAccel: 0, travelPower: 1, blendIn: 0.06, endSizeScale: 0.5, fadeOutStart: 0.8, clockwise: false } }),
-  // 4 每个被钻穿的目标：硬闪帧（共用 Hit_Common，短闪满亮度停 2 帧再掐掉 = 顿帧感）+ 沿钻头方向甩出的螺旋碎屑；repeat 次数 = 直线内目标数
-  { preset: 'Hit_Common', name: 'Impact_Hit', parent: 'PassHit', playOn: 'Impact', role: 'impact', repeat: { count: P.lineTargets, interval: PASS_I },
-    override: { main: { startColor: { min: P.bladeColor, max: '#fff0dc', alpha: 1 } } } },
-  // 5 每个目标：垂直于钻头轴线的径向冲击环（Mesh Quad，绕 Y 转 90° 立在 YZ 平面），0.14 s 从 0.25 m 扩到 1.0 m
-  X({ name: 'Impact_Ring', parent: 'PassHit', playOn: 'Impact',
-    main: { startLifetime: [0.14, 0.14], startSize: [1.0, 1.0], startRotation: [90, 90], startColor: { min: BLADE, max: BLADE, alpha: 1 }, maxParticles: 4, simulationSpace: 'World' },
-    emission: { enabled: true, bursts: [{ time: 0, count: [1, 1], cycles: P.lineTargets, interval: PASS_I, probability: 1 }] }, shape: { enabled: false },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [0.4, STARBLUE], [1, STEEL]], [[0, 1], [0.25, 0.9], [1, 0]]) },
-    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.25], [0.35, 0.8], [1, 1]]) },
-    renderer: { renderMode: 'Mesh', mesh: 'Quad', material: 'M_220101_ShockRing', sortingOrder: 8 } }, { role: 'impact', materialOverrides: { _Intensity: 1.1 } }),
-  // 6 主目标加强：沿轴拉长的穿刺星，满亮度停 0.035 s 再掉（顿帧），ZTest Always
-  X({ name: 'Impact_PierceStar', parent: 'TargetChest', playOn: 'Impact',
-    main: { startLifetime: [0.12, 0.12], startSize: [1.1, 1.1], startColor: { min: '#ffffff', max: '#ffffff', alpha: 1 }, maxParticles: 1, simulationSpace: 'Local' },
+    renderer: { renderMode: 'StretchedBillboard', material: 'M_220101_WindDrill', sortingOrder: 5, lengthScale: +(PATH[0] / DRILL_W).toFixed(3), velocityScale: 0 } },
+    { role: 'projectile', materialOverrides: { _Intensity: P.windAlpha, _Spin: P.spinRate, _Turns: 1.6, _Mouth: 0.8, _Dust: P.dustAmount, ...DU } }),
+  // 3 螺旋风丝（3D 体积感）：HelixPath 3 股，沿 Weapon_R → LineEnd 轴从锥口 0.32 m 半径收到锥尖 0.03 m，成形 + 旋转期间持续发
+  X({ name: 'Drill_HelixWisps', parent: 'Weapon_R', playOn: 'Launch',
+    main: { duration: P.thrustDuration + P.holdDuration, looping: false, startLifetime: [0.12, 0.12], startSpeed: [0, 0], startSize: [0.02, 0.04], startColor: { min: WIND, max: WIND_DIM, alpha: 0.42 }, maxParticles: 26, simulationSpace: 'World' },
+    emission: { enabled: true, rateOverTime: 110, bursts: [{ time: 0, count: [3, 3], cycles: 1, interval: 0.1, probability: 1 }] }, shape: { enabled: false },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.15, 1], [0.7, 0.7], [1, 0]]) },
+    renderer: { renderMode: 'StretchedBillboard', material: 'M_220101_WindStreak', sortingOrder: 7, lengthScale: 2, velocityScale: 0.012 } },
+    { role: 'projectile', materialOverrides: { _Intensity: 1, _Bend: 0.35 }, helixPath: { enabled: true, target: 'LineEnd', axisFrom: 'Weapon_R', axisControl: null, pullOn: 'Launch', minHold: 0, stagger: 0,
+      durationStart: 0.11, durationEnd: 0.11, accelWindow: 1, turns: 1.6, startRadius: 0.32, endRadius: 0.03, radiusShrinkOverTime: 0, radiusPower: 1.2, spinPower: 1.4, strands: 3, strandJitter: 0.5,
+      spinRate: P.spinRate, spinRateAccel: 0, travelPower: 1, blendIn: 0.05, endSizeScale: 0.4, fadeOutStart: 0.75, clockwise: false } }),
+  // 4 剥离的风丝 + 小涡旋：沿锥身生成，向后 / 向外被甩开，噪声扰动
+  X({ name: 'Drill_PeelCurls', parent: 'Weapon_R', playOn: 'Launch',
+    main: { startDelay: 0.02, duration: P.thrustDuration + P.holdDuration, looping: false, startLifetime: [0.16, 0.28], startSpeed: [0.3, 0.9], startSize: [0.07, 0.14], startRotation: [0, 360], startColor: { min: WIND, max: WIND_DIM, alpha: 0.28 }, maxParticles: 14, simulationSpace: 'World' },
+    emission: { enabled: true, rateOverTime: 60, bursts: [] }, shape: { shapeType: 'Box', boxSize: [1.5, 0.5, 0.45], position: [0.75, 0, 0], randomizeDirection: 1 },
+    velocityOverLifetime: { enabled: true, linear: [-0.6, 0.15, 0], orbital: [0, 0, 0], radial: 0, space: 'World' },
+    noise: { enabled: true, strength: 0.6, frequency: 2.5, scrollSpeed: 1.2, octaves: 2 },
+    rotationOverLifetime: { enabled: true, angularVelocity: [-360, 360] },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.2, 1], [1, 0]]) },
+    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.7], [1, 1.3]]) },
+    renderer: { renderMode: 'Billboard', material: 'M_220101_WindCurl', sortingOrder: 6 } }, { role: 'projectile', materialOverrides: { _Intensity: 1 } }),
+  // 5 锥口 / 锥边的淡黄尘团：从刃口向前喷，阻尼快停，成团、不均匀（SM_Smoke 烟雾图集 + 赭黄、低 α）
+  X({ name: 'Drill_EdgeDust', parent: 'Weapon_R', playOn: 'Launch',
+    main: { duration: 0.08, looping: false, startLifetime: [0.22, 0.32], startSpeed: [2, 5.5], startSize: [0.24, 0.46], startRotation: [0, 360], startColor: { min: DUST, max: DUST_DIM, alpha: 0.13 }, maxParticles: 12, simulationSpace: 'World' },
+    emission: { enabled: true, rateOverTime: 70, bursts: [{ time: 0, count: [3, 3], cycles: 1, interval: 0.1, probability: 1 }] }, shape: { shapeType: 'Cone', angle: 16, radius: 0.22, radiusThickness: 0.25, rotation: AIM },
+    limitVelocityOverLifetime: { enabled: true, limit: 8, dampen: 0, drag: 7 },
+    rotationOverLifetime: { enabled: true, angularVelocity: [-60, 60] }, noise: { enabled: true, strength: 0.3, frequency: 2, scrollSpeed: 0.8 },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#d8d0c0']], [[0, 0], [0.15, 1], [0.6, 0.6], [1, 0]]) },
+    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.6], [1, 1.7]]) },
+    textureSheetAnimation: { enabled: true, tilesX: 4, tilesY: 4, startFrame: [0, 15], frameOverTime: curve([[0, 0], [1, 0.15]]) },
+    renderer: { renderMode: 'Billboard', material: 'SM_Smoke', blendMode: 'AlphaBlended', sortingOrder: 4 } }, { role: 'projectile', materialOverrides: { _ShadowColor: '#3a3226', _GlowIntensity: 0 } }),
+  // 6 锥下贴地薄尘：一张贴地面片，从武器下方向前铺开，之后吹散
+  X({ name: 'Ground_DustSweep', parent: 'SweepGround', playOn: 'Launch',
+    main: { startLifetime: [SWEEP_LIFE, SWEEP_LIFE], startSize: [1, 1], startSize3D: [PATH[0], 1, 0.9], startColor: { min: DUST, max: DUST, alpha: 0.2 }, maxParticles: 1, simulationSpace: 'World' },
     emission: burst(1), shape: { enabled: false },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [0.4, '#ffffff'], [1, STARBLUE]], [[0, 1], [0.3, 1], [0.42, 0.5], [1, 0]]) },
-    sizeOverLifetime: { enabled: true, curve: curve([[0, 1], [0.3, 1.05], [1, 1.15]]) },
-    renderer: { renderMode: 'Billboard', material: 'M_220101_StarGlintTop', sortingOrder: 9 } }, { role: 'impact', materialOverrides: { _Intensity: 1.35, _Stretch: 2.4 } }),
-  // 7 主目标：螺旋碎晶 10 片，从穿出侧沿钻头方向甩出，同时绕轴旋转（orbital X），阻尼快停
-  X({ name: 'Impact_Shards', parent: 'TargetChest', playOn: 'Impact',
-    main: { startLifetime: [0.22, 0.36], startSpeed: [2.6, 4], startSize: [0.04, 0.065], startColor: { min: P.bladeColor, max: STARBLUE, alpha: 1 }, maxParticles: 12, simulationSpace: 'World' },
-    emission: burst(10), shape: { shapeType: 'Cone', angle: 28, radius: 0.12, radiusThickness: 0.2, rotation: AIM, position: [0.25, 0, 0] },
-    velocityOverLifetime: { enabled: true, linear: [0, 0, 0], orbital: [22, 0, 0], radial: 0, space: 'World' },
-    limitVelocityOverLifetime: { enabled: true, limit: 1, dampen: 0, drag: 6 },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [0.5, STARBLUE], [1, STEEL]], [[0, 1], [1, 0]]) },
-    sizeOverLifetime: { enabled: true, curve: curve([[0, 1], [1, 0.3]]) },
-    renderer: { renderMode: 'StretchedBillboard', material: 'SM_Spark', sortingOrder: 7, lengthScale: 2, velocityScale: 0.04 } }, { role: 'impact', materialOverrides: { _Intensity: 1.6 } }),
-  // 8 主目标：魔灵碎星印（断环 + 五道裂纹），0.06 s 裂开、0.55 s 淡出
-  X({ name: 'Impact_Sigil', parent: 'TargetChest', playOn: 'Impact',
-    main: { startDelay: 0.03, startLifetime: [0.55, 0.55], startSize: [P.sigilSize, P.sigilSize], startColor: { min: STARBLUE, max: STARBLUE, alpha: 0.75 }, maxParticles: 1, simulationSpace: 'Local' },
-    emission: burst(1), shape: { enabled: false },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [0.25, STARBLUE], [1, STEEL]], [[0, 1], [0.3, 0.75], [1, 0]]) },
-    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.85], [0.2, 1], [1, 1.04]]) },
-    renderer: { renderMode: 'Billboard', material: 'M_220101_ShatterSigil', sortingOrder: 6 } }, { role: 'impact', materialOverrides: { _Intensity: 0.8 } }),
-  // 9 主目标：伤口飘起 4 缕暗钢魔气（压暗 + 极淡冷光）
-  X({ name: 'Linger_Residue', parent: 'TargetChest', playOn: 'Impact',
-    main: { startDelay: 0.06, startLifetime: [P.residueDuration * 0.75, P.residueDuration], startSpeed: [0.1, 0.25], startSize: [0.16, 0.26], startRotation: [0, 360], startColor: { min: STEEL_DARK, max: '#1a2026', alpha: 1 }, maxParticles: 6, simulationSpace: 'World' },
-    emission: burst(4), shape: { shapeType: 'Sphere', radius: 0.08 },
-    velocityOverLifetime: { enabled: true, linear: [0.12, 0.28, 0], space: 'World' },
-    rotationOverLifetime: { enabled: true, angularVelocity: [-40, 40] }, noise: { enabled: true, strength: 0.15, frequency: 1.2, scrollSpeed: 0.4 },
-    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#bbbbbb']], [[0, 0], [0.15, 0.6], [1, 0]]) },
-    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.6], [1, 1.6]]) },
-    textureSheetAnimation: { enabled: true, tilesX: 4, tilesY: 4, startFrame: [0, 15], frameOverTime: curve([[0, 0], [1, 0.2]]) },
-    renderer: { renderMode: 'Billboard', material: 'SM_Smoke', blendMode: 'AlphaBlended', sortingOrder: 3 } }, { role: 'impact', materialOverrides: { _GlowColor: '#5f86a8', _GlowIntensity: 0.8, _GlowFalloff: 2 } }),
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.1, 1], [0.55, 0.7], [1, 0]]) },
+    renderer: { renderMode: 'HorizontalBillboard', material: 'M_220101_GroundSweep', sortingOrder: -1 } }, { role: 'projectile', materialOverrides: { _Intensity: 1, _Form: +(P.thrustDuration * 1.3 / SWEEP_LIFE).toFixed(3), _Life: SWEEP_LIFE } }),
+  // 7 每个被钻穿的目标：裹身小旋风（平躺在胸口上下的 2 层断开螺旋弧，转 + 扩开 + 淡出）。repeat = 直线内目标数
+  X({ name: 'Hit_Whirl', parent: 'PassHit', playOn: 'Impact',
+    main: { startLifetime: [0.26, 0.32], startSize: [0.95, 1.15], startSize3D: [1, 1, 1], startRotation: [0, 360], startColor: { min: WIND, max: WIND_DIM, alpha: 0.6 }, maxParticles: 6, simulationSpace: 'World' },
+    emission: burst(2, P.lineTargets, PASS_I), shape: { shapeType: 'Box', boxSize: [0.05, 0.5, 0.05], position: [0, 0.05, 0] },
+    rotationOverLifetime: { enabled: true, angularVelocity: [-900, -700] },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.12, 1], [0.5, 0.6], [1, 0]]) },
+    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.7], [0.3, 1], [1, 1.25]]) },
+    renderer: { renderMode: 'HorizontalBillboard', material: 'M_220101_Whirl', sortingOrder: 8 } }, { role: 'impact', materialOverrides: { _Intensity: 1 } }),
+  // 8 每个目标：向后甩出的碎风片（沿施法者正前方，阻尼快停）
+  X({ name: 'Hit_WindShreds', parent: 'PassHit', playOn: 'Impact',
+    main: { startLifetime: [0.14, 0.24], startSpeed: [2.2, 3.8], startSize: [0.025, 0.045], startColor: { min: WIND, max: WIND_DIM, alpha: 0.5 }, maxParticles: 14, simulationSpace: 'World' },
+    emission: burst([3, 4], P.lineTargets, PASS_I), shape: { shapeType: 'Cone', angle: 38, radius: 0.18, radiusThickness: 0.5, rotation: AIM, position: [0.15, 0, 0] },
+    limitVelocityOverLifetime: { enabled: true, limit: 6, dampen: 0, drag: 6 }, noise: { enabled: true, strength: 0.8, frequency: 3, scrollSpeed: 1.5 },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 1], [0.5, 0.7], [1, 0]]) },
+    renderer: { renderMode: 'StretchedBillboard', material: 'M_220101_WindStreak', sortingOrder: 8, lengthScale: 2.5, velocityScale: 0.05 } }, { role: 'impact', materialOverrides: { _Intensity: 1, _Bend: 0.7 } }),
+  // 9 主目标：不规则淡尘团，从受击面向后推开
+  X({ name: 'Hit_DustPuff', parent: 'TargetChest', playOn: 'Impact',
+    main: { startLifetime: [0.26, 0.36], startSpeed: [0.6, 1.6], startSize: [0.3, 0.5], startRotation: [0, 360], startColor: { min: DUST, max: DUST_DIM, alpha: 0.13 }, maxParticles: 7, simulationSpace: 'World' },
+    emission: burst(6), shape: { shapeType: 'Cone', angle: 55, radius: 0.25, radiusThickness: 0.6, rotation: AIM, position: [-0.05, -0.15, 0] },
+    limitVelocityOverLifetime: { enabled: true, limit: 4, dampen: 0, drag: 4 },
+    velocityOverLifetime: { enabled: true, linear: [0.3, -0.1, 0], orbital: [0, 0, 0], radial: 0, space: 'World' },
+    rotationOverLifetime: { enabled: true, angularVelocity: [-50, 50] }, noise: { enabled: true, strength: 0.25, frequency: 1.5, scrollSpeed: 0.6 },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#d0c8b8']], [[0, 0], [0.12, 1], [0.5, 0.6], [1, 0]]) },
+    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.5], [1, 1.6]]) },
+    textureSheetAnimation: { enabled: true, tilesX: 4, tilesY: 4, startFrame: [0, 15], frameOverTime: curve([[0, 0], [1, 0.15]]) },
+    renderer: { renderMode: 'Billboard', material: 'SM_Smoke', blendMode: 'AlphaBlended', sortingOrder: 4 } }, { role: 'impact', materialOverrides: { _ShadowColor: '#3a3226', _GlowIntensity: 0 } }),
+  // 10 主目标：身后再卷起几缕风丝涡旋（主目标比沿线目标多一层）
+  X({ name: 'Hit_PrimaryCurls', parent: 'TargetChest', playOn: 'Impact',
+    main: { startLifetime: [0.2, 0.3], startSpeed: [0.6, 1.2], startSize: [0.14, 0.24], startRotation: [0, 360], startColor: { min: WIND, max: WIND_DIM, alpha: 0.3 }, maxParticles: 6, simulationSpace: 'World' },
+    emission: burst(5), shape: { shapeType: 'Cone', angle: 60, radius: 0.3, radiusThickness: 0.5, rotation: AIM, position: [0.1, 0.05, 0] },
+    limitVelocityOverLifetime: { enabled: true, limit: 3, dampen: 0, drag: 4 }, rotationOverLifetime: { enabled: true, angularVelocity: [-420, 420] },
+    colorOverLifetime: { enabled: true, gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 0], [0.15, 1], [1, 0]]) },
+    sizeOverLifetime: { enabled: true, curve: curve([[0, 0.7], [1, 1.3]]) },
+    renderer: { renderMode: 'Billboard', material: 'M_220101_WindCurl', sortingOrder: 7 } }, { role: 'impact', materialOverrides: { _Intensity: 1 } }),
   // 逻辑范围（只在预览里显示，不进游戏）：1 × 2 m 直线
   { preset: 'Area_Ground', name: 'Logic_Line', parent: 'Area0', playOn: 'Cast', role: 'area',
     override: { main: { startLifetime: [30, 30], startSize3D: [LINE_LEN, 1, LINE_W] }, colorOverLifetime: { gradient: grad([[0, '#ffffff'], [1, '#ffffff']], [[0, 1], [1, 1]]) },
-      materialOverrides: { _Shape: 1, _MainColor: STEEL, _EdgeColor: '#c8d2d8', _FillAlpha: 0.06, _EdgeAlpha: 0.3, _EdgeWidth: 0.06 } } },
+      materialOverrides: { _Shape: 1, _MainColor: '#7fa8b8', _EdgeColor: '#c8d2d8', _FillAlpha: 0.05, _EdgeAlpha: 0.25, _EdgeWidth: 0.06 } } },
 ];
 
 const B = (path, expr) => ({ path, expr });
-const cast = ['Cast_Glint', 'Drill_Core', 'Drill_Streaks'];
+const cast = ['Cast_AirGather', 'Drill_WindCone', 'Drill_HelixWisps', 'Drill_PeelCurls', 'Drill_EdgeDust', 'Ground_DustSweep'];
 const tL = 'hitOnly >= 0.5 ? 0.02 : windup', tI = `((hitOnly >= 0.5 ? 0.02 : windup) + thrustDuration * ((${PRIMARY_X}) - ${WEAPON[0]}) / ${PATH[0].toFixed(4)})`;
-const LIFE = 'thrustDuration + holdDuration + unwindDuration + ' + TEAR;
-const DM = 'emitters[Drill_Core].materialOverrides.';
+const LIFE = `thrustDuration + holdDuration + unwindDuration + ${FADE}`;
+const DM = 'emitters[Drill_WindCone].materialOverrides.';
 const paramBindings = [
   B('timeline.eventTimes.Launch', tL), B('timeline.eventTimes.Impact', tI),
-  B('timeline.phases[2].at', `${tL} + thrustDuration`), B('timeline.phases[3].at', `${tL} + thrustDuration + holdDuration`), B('timeline.phases[4].at', `${tI} + residueDuration`),
+  B('timeline.phases[2].at', `${tL} + thrustDuration`), B('timeline.phases[3].at', `${tL} + thrustDuration + holdDuration`), B('timeline.phases[4].at', `${tL} + ${LIFE}`),
   ...cast.map(n => B(`emitters[${n}].enabled`, 'hitOnly < 0.5')),
-  B('emitters[Cast_Glint].main.startLifetime.0', 'windup'), B('emitters[Cast_Glint].main.startLifetime.1', 'windup'),
-  B('emitters[Drill_Core].main.startLifetime.0', LIFE), B('emitters[Drill_Core].main.startLifetime.1', LIFE),
+  B('emitters[Cast_AirGather].main.startLifetime.0', 'windup'), B('emitters[Cast_AirGather].main.startLifetime.1', 'windup'),
+  B('emitters[Drill_WindCone].main.startLifetime.0', LIFE), B('emitters[Drill_WindCone].main.startLifetime.1', LIFE),
   B(DM + '_Form', `thrustDuration / (${LIFE})`), B(DM + '_HoldEnd', `(thrustDuration + holdDuration) / (${LIFE})`), B(DM + '_UnwindEnd', `(thrustDuration + holdDuration + unwindDuration) / (${LIFE})`),
-  B(DM + '_Life', LIFE), B(DM + '_ImpT', `thrustDuration * ((${PRIMARY_X}) - ${WEAPON[0]}) / ${PATH[0].toFixed(4)}`), B(DM + '_Spin', 'spinRate'),
-  B('emitters[Drill_Streaks].main.duration', 'thrustDuration + holdDuration'), B('emitters[Drill_Streaks].helixPath.spinRate', 'spinRate'),
-  ...['Cast_Glint'].flatMap(n => [B(`emitters[${n}].main.startColor.min`, 'bladeColor'), B(`emitters[${n}].main.startColor.max`, 'bladeColor')]),
-  ...['Impact_Hit/Flash', 'Impact_Hit/Sparks', 'Impact_Ring'].flatMap(k => [B(`emitters[${k}].emission.bursts.0.cycles`, 'lineTargets'), B(`emitters[${k}].emission.bursts.0.interval`, PASS_I_EXPR)]),
+  B(DM + '_Life', LIFE), B(DM + '_Spin', 'spinRate'), B(DM + '_Intensity', 'windAlpha'), B(DM + '_Dust', 'dustAmount'),
+  B('emitters[Drill_HelixWisps].main.duration', 'thrustDuration + holdDuration'), B('emitters[Drill_HelixWisps].helixPath.spinRate', 'spinRate'),
+  B('emitters[Drill_PeelCurls].main.duration', 'thrustDuration + holdDuration'),
+  B('emitters[Ground_DustSweep].materialOverrides._Form', `thrustDuration * 1.3 / ${SWEEP_LIFE}`),
+  B('emitters[Ground_DustSweep].main.startColor.alpha', '0.2 * dustAmount'), B('emitters[Drill_EdgeDust].main.startColor.alpha', '0.13 * dustAmount'), B('emitters[Hit_DustPuff].main.startColor.alpha', '0.13 * dustAmount'),
+  ...['Hit_Whirl', 'Hit_WindShreds'].flatMap(k => [B(`emitters[${k}].emission.bursts.0.cycles`, 'lineTargets'), B(`emitters[${k}].emission.bursts.0.interval`, PASS_I_EXPR)]),
   B('hierarchy.Target.position.0', PRIMARY_X), B('hierarchy.ImpactGround.position.0', PRIMARY_X),
   ...passKeys(1).slice(1).map((k, i) => B(`hierarchy.PassHit.anim.0.keys.${i + 1}.t`, `${PASS_I_EXPR} * ${(k.t).toFixed(4)}`)),
   B('actors.0.position.0', PRIMARY_X), B('labels[1].text', `'主目标 @ ' + (${PRIMARY_X}).toFixed(2) + ' m（第一个被钻穿：完整命中）'`),
   B('actors.1.position.0', 'lineTargets >= 3 ? 1.55 : 2.1'), B('actors.1.position.1', 'lineTargets >= 2 ? 0 : -20'),
-  B('labels[4].position.0', 'lineTargets >= 3 ? 1.55 : 2.1'), B('labels[4].text', "'沿线目标 @ ' + (lineTargets >= 3 ? '1.55' : '2.10') + ' m（硬闪 + 冲击环 + 碎屑）'"), B('labels[4].position.1', 'lineTargets >= 2 ? 2.6 : -20'),
+  B('labels[4].position.0', 'lineTargets >= 3 ? 1.55 : 2.1'), B('labels[4].text', "'沿线目标 @ ' + (lineTargets >= 3 ? '1.55' : '2.10') + ' m（小旋风 + 碎风片，较轻）'"), B('labels[4].position.1', 'lineTargets >= 2 ? 2.6 : -20'),
   B('actors.2.position.1', 'lineTargets >= 3 ? 0 : -20'), B('labels[5].position.1', 'lineTargets >= 3 ? 3.0 : -20'),
-  // 共用 Hit_Common 的本技能覆盖：短闪换 ZTest Always 材质（在身体里也看得见）、满亮度停 2 帧再掐掉（硬闪帧）；火花改成沿钻头方向甩出的螺旋碎屑
-  B('emitters[Impact_Hit/Flash].renderer.material', "'M_220101_HitGlowTop'"), B('emitters[Impact_Hit/Flash].main.startSize.0', '0.85'), B('emitters[Impact_Hit/Flash].main.startSize.1', '0.85'),
-  B('emitters[Impact_Hit/Flash].main.startLifetime.0', '0.1'), B('emitters[Impact_Hit/Flash].main.startLifetime.1', '0.1'),
-  B('emitters[Impact_Hit/Flash].colorOverLifetime.gradient', "({ colorKeys: [{ t: 0, color: '#ffffff' }, { t: 1, color: '#ffffff' }], alphaKeys: [{ t: 0, alpha: 1 }, { t: 0.34, alpha: 1 }, { t: 0.45, alpha: 0.3 }, { t: 1, alpha: 0 }] })"),
-  B('emitters[Impact_Hit/Flash].sizeOverLifetime.curve', "({ multiplier: 1, keys: [{ t: 0, v: 1 }, { t: 0.34, v: 1 }, { t: 1, v: 0.7 }] })"),
-  B('emitters[Impact_Hit/Sparks].shape', `({ enabled: true, shapeType: 'Cone', angle: 30, radius: 0.1, radiusThickness: 0.3, arc: 360, rotation: [${AIM}], position: [0.2, 0, 0] })`),
-  B('emitters[Impact_Hit/Sparks].velocityOverLifetime', "({ enabled: true, linear: [0, 0, 0], orbital: [22, 0, 0], radial: 0, space: 'World' })"),
-  B('emitters[Impact_Hit/Sparks].main.startSpeed.0', '1.8'), B('emitters[Impact_Hit/Sparks].main.startSpeed.1', '3.2'), B('emitters[Impact_Hit/Sparks].main.gravityModifier', '0.2'),
-  B('emitters[Impact_Hit/Sparks].emission.bursts.0.count', '[7, 9]'),
-  B('emitters[Impact_Hit/Flash].main.startColor.min', 'bladeColor'), B('emitters[Impact_Hit/Sparks].main.startColor.min', 'bladeColor'),
-  B('emitters[Impact_Sigil].main.startSize.0', 'sigilSize'), B('emitters[Impact_Sigil].main.startSize.1', 'sigilSize'),
-  B('emitters[Linger_Residue].main.startLifetime.0', 'residueDuration * 0.75'), B('emitters[Linger_Residue].main.startLifetime.1', 'residueDuration'),
 ];
 
 const r3 = (a) => a.map(v => +v.toFixed(3));
 const def = {
   format: 'vfx-def/1.0', id: '220101', name: '致命爆发 Lethal Burst', skill: '220101', tier: 'normal', vfxStatus: 'draft',
-  description: '轮·主攻（normal，提案）。只做技能本体和命中，不含角色模型 / 动作。刃尖四芒星 0.10 s 蓄势并在出手前猛地收成一点 → 一根钻头状螺旋疾风（3 条扭转风带 + 绕轴高速旋转的风痕 + 尖锐钻尖，直径约 0.4 m）0.06 s 从武器冲到 1 × 2 m 直线末端成形，满长度旋转 0.12 s，再 0.16 s 松开断成风痕，留一线暗钢撕裂 → 穿透：每个被钻穿的目标一记硬闪帧 + 垂直于轴线的冲击环 + 沿钻头方向甩出的螺旋碎屑；第一个（主目标）再加穿刺星、碎晶、魔灵碎星印和暗钢魔气残留。无灯光、无震屏、无贴花。时间与表现均为美术提案；机制只按 brief：战轮击出长 2 m、宽 1 m 的窄直线冲击，打沿线敌人。',
+  description: '轮·主攻（normal，提案）。只做技能本体和命中，不含角色模型 / 动作。draft 4 = 概念 v5「乱流风锥钻」：0.07 s 刃口前一小股气流内收 → 一个几乎透明的气压锥（口宽约 0.8 m、尖细）0.06 s 从武器冲到 1 × 2 m 直线末端，锥内 3 股毛边断续的螺旋风线绕轴旋转、越近锥尖越紧（钻头），四周细风丝 / 小涡旋，淡黄尘成团贴锥口和边缘，锥下贴地扫起一层薄尘，锥尖撕碎 → 满长度转 0.08 s，再 0.12 s 松开成零碎风丝、0.1 s 淡完 → 穿透：每个被钻穿的目标一圈裹身小旋风 + 向后甩出的碎风片；第一个（主目标）再加不规则淡尘团和身后卷起的风丝涡旋。全部 Alpha / 预乘混合，无叠加发光、无泛光、无灯光、无震屏、无贴花。时间与表现均为美术提案；机制只按 brief：战轮击出长 2 m、宽 1 m 的窄直线冲击，打沿线敌人。',
   unityMapping: {
     target: 'Unity URP 2022.3, Shuriken ParticleSystem + hand-written HLSL; ET skill timeline events',
     units: 'meters, seconds, degrees; colours sRGB hex. Y-up right-handed (three.js) -> Unity: negate Z.',
-    events: 'timeline.eventTimes = ET 技能事件（相对 Cast 的秒数，提案）：Cast（开始蓄势）/ Launch（出钻，动作出手帧）/ Impact（钻尖到达主目标 = 伤害结算帧；命中表现只在结算命中时播放）。',
-    attachPoints: 'Weapon_R = 主手武器尖端挂点（战轮刃口；预览里没有角色，放在胸口高度 [0.45, 1.1, 0]，让钻头轴线水平）；TargetChest = 目标 Chest 挂点；LineEnd = 沿施法者正前方、直线末端（身前 0.35 + 2 m）的空节点，钻尖停在这里；ImpactPoint = 直线中心（冲击半径按直线量，t23u）；Area0 = 逻辑直线中心（只用于预览）。',
-    drill: 'Drill_Core：1 颗粒子挂 LineEnd，Stretched Billboard（lengthScale × startSize = 直线长 1.9 m，宽 0.5 m），速度极小但方向 = 施法者正前方，所以面片从 LineEnd 向后铺到武器；专属 shader M_220101_SpiralDrill 用 AgePercent 分段画成形 / 旋转 / 松开 / 撕裂（_Form/_HoldEnd/_UnwindEnd 是生命比例，由技能参数算出）。Unity 可以照搬，或换成一个沿轴线缩放的圆柱 Mesh + 同一个 shader（uv.y 沿轴）。Drill_Streaks：HelixPath = 沿 Weapon_R→LineEnd 轴的 3 股螺旋，Unity 里用脚本或 Velocity over Lifetime Orbital(Z) + 沿轴线速度近似。',
-    pierceHits: '穿透：服务器命中列表按距离排序。第 1 个 = 主目标（Impact_PierceStar / Impact_Hit / Impact_Ring / Impact_Shards / Impact_Sigil / Linger_Residue 挂 Chest）；第 2 个起只生成 Impact_Hit + Impact_Ring（挂各自 Chest），延迟 = (距离 − 主目标距离) ÷ 钻尖速度（1.9 m / thrustDuration）。预览里的 PassHit 阶梯节点只是在一个发射器里模拟多个目标，Unity 不需要。Impact_Ring = Mesh Quad，startRotation Y 90°，使环面垂直于施法者正前方。',
-    materials: 'M_220101_StarGlint / M_220101_StarGlintTop（ZTest Always）/ M_220101_ShatterSigil（ZTest Always）/ M_220101_SpiralDrill（预乘 Alpha）/ M_220101_ShockRing（Mesh，ZTest Always）是本技能专属的程序化 shader，GLSL 在 materials[].glsl，按注释翻译成 URP HLSL。vAge/vSeed = Custom Vertex Streams AgePercent / StableRandom.x。',
+    events: 'timeline.eventTimes = ET 技能事件（相对 Cast 的秒数，提案）：Cast（开始蓄势）/ Launch（出钻，动作出手帧）/ Impact（锥尖到达主目标 = 伤害结算帧；命中表现只在结算命中时播放）。',
+    attachPoints: 'Weapon_R = 主手武器尖端挂点（战轮刃口；预览里没有角色，放在胸口高度 [0.45, 1.1, 0]，让锥轴水平）；TargetChest = 目标 Chest 挂点；LineEnd = 沿施法者正前方、直线末端（身前 0.35 + 2 m）的空节点，锥尖停在这里；SweepGround = 武器与 LineEnd 中点正下方的地面点（贴地薄尘）；ImpactPoint = 直线中心（冲击半径按直线量，t23u）；Area0 = 逻辑直线中心（只用于预览）。',
+    drill: 'Drill_WindCone：1 颗粒子挂 LineEnd，Stretched Billboard（lengthScale × startSize = 直线长 1.9 m，宽 1.0 m），速度极小但方向 = 施法者正前方，所以面片从 LineEnd 向后铺到武器；专属 shader M_220101_WindDrill 用 AgePercent 分段画成形 / 旋转 / 松开 / 淡出（_Form/_HoldEnd/_UnwindEnd 是生命比例，由技能参数算出）。Unity 可以照搬，或换成沿轴线缩放的圆锥 Mesh + 同一个 shader（uv.y 沿轴）；想要真折射可以在 URP 里加 _CameraOpaqueTexture 扰动（预览器不支持，见 README 待确认）。Drill_HelixWisps：HelixPath = 沿 Weapon_R→LineEnd 轴的 3 股螺旋，Unity 里用脚本或 Velocity over Lifetime Orbital(Z) + 沿轴线速度近似。',
+    pierceHits: '穿透：服务器命中列表按距离排序。第 1 个 = 主目标（Hit_Whirl / Hit_WindShreds / Hit_DustPuff / Hit_PrimaryCurls 挂 Chest）；第 2 个起只生成 Hit_Whirl + Hit_WindShreds（挂各自 Chest），延迟 = (距离 − 主目标距离) ÷ 锥尖速度（1.9 m / thrustDuration）。预览里的 PassHit 阶梯节点只是在一个发射器里模拟多个目标，Unity 不需要。Hit_Whirl = Horizontal Billboard（平躺在胸口高度，和身体相交）。',
+    materials: 'M_220101_WindDrill / M_220101_WindStreak / M_220101_WindCurl / M_220101_Whirl / M_220101_GroundSweep 是本技能专属的程序化 shader（预乘 Alpha：Blend One OneMinusSrcAlpha），GLSL 在 materials[].glsl，按注释翻译成 URP HLSL；尘团用共用 SM_Smoke（Alpha Blend）。vAge/vSeed = Custom Vertex Streams AgePercent / StableRandom.x。',
     hitOnly: 'skillParams.hitOnly / lineTargets 只是预览开关，Unity 不需要。',
     curves: 'Curve keys linear. Gradient keys = GradientColorKey/AlphaKey.',
   },
   seed: 2201,
-  timeline: { castTime: 0, travelTime: 0, impactLinger: P.residueDuration, loopPause: 0.7, events: ['Cast', 'Launch', 'Impact'],
+  timeline: { castTime: 0, travelTime: 0, impactLinger: 0.4, loopPause: 0.7, events: ['Cast', 'Launch', 'Impact'],
     eventTimes: { Cast: 0, Launch: tLaunch, Impact: tImpact },
-    phases: [{ name: '1 蓄势 Cast（刃尖星光 → 收缩）', at: 0 }, { name: '2 出钻 Launch（螺旋疾风成形）', event: 'Launch' }, { name: '3 满长度旋转 + 命中（硬闪·冲击环·碎屑·碎星印）', at: tLaunch + P.thrustDuration },
-      { name: '4 松开 → 风痕 + 暗钢撕裂', at: tLaunch + P.thrustDuration + P.holdDuration }, { name: '(循环间隔)', at: tImpact + P.residueDuration }] },
+    phases: [{ name: '1 蓄势 Cast（刃口前气流内收）', at: 0 }, { name: '2 出钻 Launch（风锥 0.06 s 成形，锥尖经过主目标 = Impact）', event: 'Launch' }, { name: '3 峰值：满长度旋转 + 命中（小旋风·碎风片·淡尘团）', at: tLaunch + P.thrustDuration },
+      { name: '4 松开 → 零碎风丝，尘落', at: tLaunch + P.thrustDuration + P.holdDuration }, { name: '(散完 / 循环间隔)', at: +(tLaunch + drillLife(P)).toFixed(3) }] },
   hierarchy: {
     Caster: { position: [0, 0, 0] },
     Weapon_R: { parent: 'Caster', localPosition: WEAPON },
     LineEnd: { position: r3(END) },
+    SweepGround: { position: r3([(WEAPON[0] + END[0]) / 2, 0.03, 0]) },
     PassHit: { parent: 'TargetChest', localPosition: [0, 0, 0], anim: [{ event: 'Impact', note: '沿线命中点：每过一个目标跳一格（阶梯帧），第 0 格 = 主目标', keys: passKeys(PASS_I) }] },
     Target: { position: [TARGET_X, 0, 0] },
     TargetChest: { parent: 'Target', localPosition: [0, CHEST_Y, 0] },
@@ -278,14 +375,13 @@ const def = {
   },
   skillParams: P,
   skillParamsMeta: {
-    windup: { label: '蓄势时长（到出钻）', unit: 's', min: 0.05, max: 0.3, step: 0.01 },
-    thrustDuration: { label: '钻头成形时间（钻尖走完直线）', unit: 's', min: 0.04, max: 0.12, step: 0.01 },
-    holdDuration: { label: '满长度旋转（保持）', unit: 's', min: 0.06, max: 0.2, step: 0.01 },
-    unwindDuration: { label: '松开 → 风痕', unit: 's', min: 0.08, max: 0.3, step: 0.01 },
-    spinRate: { label: '旋转速度', unit: '圈/s', min: 2, max: 9, step: 0.5, note: '预览 60 Hz：> 9 圈/s 三条风带会出现频闪倒转' },
-    bladeColor: { label: '刃光颜色' },
-    sigilSize: { label: '碎星印大小', unit: 'm', min: 0.3, max: 1.0, step: 0.02 },
-    residueDuration: { label: '残留时长', unit: 's', min: 0.3, max: 1.2, step: 0.05 },
+    windup: { label: '蓄势时长（气流内收 → 出钻）', unit: 's', min: 0.04, max: 0.2, step: 0.01 },
+    thrustDuration: { label: '风锥成形时间（锥尖走完直线）', unit: 's', min: 0.04, max: 0.12, step: 0.01 },
+    holdDuration: { label: '满长度旋转（保持）', unit: 's', min: 0.04, max: 0.2, step: 0.01 },
+    unwindDuration: { label: '松开 → 零碎风丝', unit: 's', min: 0.06, max: 0.3, step: 0.01 },
+    spinRate: { label: '螺旋旋转速度', unit: '圈/s', min: 2, max: 9, step: 0.5, note: '预览 60 Hz：> 9 圈/s 三股风线会出现频闪倒转' },
+    windAlpha: { label: '风线浓度（α 倍数）', min: 0.4, max: 1.6, step: 0.05 },
+    dustAmount: { label: '黄尘浓度（α 倍数）', min: 0, max: 2, step: 0.05 },
     lineTargets: { label: '直线内目标数（预览排布，1–3）', min: 1, max: 3, step: 1, note: '按 brief 打沿线所有敌人；第一个 = 主目标' },
     hitOnly: { label: '只看命中（1 = 只播命中段，预览用）', min: 0, max: 1, step: 1 },
   },
@@ -296,26 +392,24 @@ const def = {
   lights: [],
   textures: {},
   materials: {
-    M_220101_SpiralDrill: addMat('VFX/220101_SpiralDrill', { _Intensity: 1.25, _Form: D0._Form, _HoldEnd: D0._HoldEnd, _UnwindEnd: D0._UnwindEnd, _Life: D0._Life, _ImpT: D0._ImpT, _Stop: 0.035, _Spin: P.spinRate, _Turns: 4,
-      _RibbonColor: '#bfe0ff', _CoreColor: '#ffffff', _DarkColor: '#10161c' }, drillFrag, { blend: { mode: 'Premultiplied', src: 'One', dst: 'OneMinusSrcAlpha' }, unity: '预乘 Alpha（Blend One OneMinusSrcAlpha）：风带加亮、钻身和撕裂压暗，同一张面片。' }),
-    M_220101_ShockRing: { shader: 'VFX/220101_ShockRing', blend: { mode: 'Additive', src: 'One', dst: 'One' }, zWrite: false, zTest: 'Always', cull: 'Off', renderQueue: 'Transparent', properties: { _Intensity: 1.1 },
-      glsl: { vertex: ringVert, fragment: ringFrag }, unity: 'Mesh 渲染（Quad），环面垂直于钻头轴线；ZTest Always。' },
-    M_220101_StarGlint: addMat('VFX/220101_StarGlint', { _Intensity: 0.9, _Stretch: 1.2 }, starFrag),
-    M_220101_HitGlowTop: { ...SHARED_MATS.SM_Glow, properties: { ...SHARED_MATS.SM_Glow.properties, _Intensity: 1.8 }, zTest: 'Always', unity: '= 共用 SM_Glow，只把 ZTest 改成 Always：穿透时短闪在目标身体里面，不这样会被假人 / 模型挡住。' },
-    M_220101_StarGlintTop: addMat('VFX/220101_StarGlint', { _Intensity: 1.1, _Stretch: 2.2 }, starFrag, { zTest: 'Always', unity: 'ZTest Always：穿刺星贴在目标身上，0.1 s 极短，不被目标模型挡住。' }),
-    M_220101_ShatterSigil: addMat('VFX/220101_ShatterSigil', { _Intensity: 0.8, _RingRadius: 0.72 }, sigilFrag, { zTest: 'Always', unity: 'ZTest Always：碎星印贴在目标胸口，低 α，0.55 s。' }),
+    M_220101_WindDrill: mat('VFX/220101_WindDrill', { _Intensity: 1, ...DU, _Spin: P.spinRate, _Turns: 1.6, _Mouth: 0.8, _Dust: 1, _WindColor: WIND, _DustColor: DUST }, windDrillFrag,
+      { unity: '预乘 Alpha（Blend One OneMinusSrcAlpha）：同一张面片画风线（浅灰）和黄尘（赭黄），都不加亮，只是半透明盖在背景上。' }),
+    M_220101_WindStreak: mat('VFX/220101_WindStreak', { _Intensity: 1, _Bend: 0.4 }, windStreakFrag),
+    M_220101_WindCurl: mat('VFX/220101_WindCurl', { _Intensity: 1 }, windCurlFrag),
+    M_220101_Whirl: mat('VFX/220101_Whirl', { _Intensity: 1, _DustColor: DUST }, whirlFrag, { unity: 'Horizontal Billboard，平躺在胸口高度；ZTest 正常，让前半圈在身前、后半圈被身体挡住（“裹住”）。' }),
+    M_220101_GroundSweep: mat('VFX/220101_GroundSweep', { _Intensity: 1, _Form: 0.19, _Life: SWEEP_LIFE }, groundSweepFrag, { renderQueue: 'Transparent-5' }),
   },
   actors: [{ kind: 'enemy', position: [TARGET_X, 0, 0], facing: Math.PI }, { kind: 'enemy', position: [LAST_X, 0, 0], facing: Math.PI }, { kind: 'enemy', position: [LAST_X, -20, 0], facing: Math.PI }, { kind: 'enemy', position: [1.55, 0, -1.5], facing: 3.1 }],
   labels: [{ text: '武器 Weapon_R（不显示角色）', node: 'Weapon_R', offset: [0, 0.35, 0], cls: 'me' }, { text: '主目标 @ 1.55 m', node: 'Target', offset: [0, 2.15, 0] },
-    { text: '1 × 2 m 直线（身前起，占位）', position: [LINE_START + LINE_LEN / 2, 0.05, 0.85], cls: 'area damage' }, { text: '界外（直线外不受击）', position: [1.55, 2.1, -1.5] }, { text: '沿线目标 @ 2.10 m（硬闪 + 冲击环 + 碎屑）', position: [LAST_X, 2.6, 0] }, { text: '沿线目标 @ 2.10 m（硬闪 + 冲击环 + 碎屑）', position: [LAST_X, -20, 0] }],
-  previewCamera: { target: [1.4, 0.95, 0], dist: 4.4, el: 50, az: -18 },
+    { text: '1 × 2 m 直线（身前起，占位）', position: [LINE_START + LINE_LEN / 2, 0.05, 0.85], cls: 'area damage' }, { text: '界外（直线外不受击）', position: [1.55, 1.8, -1.5] }, { text: '沿线目标 @ 2.10 m（小旋风 + 碎风片，较轻）', position: [LAST_X, 2.6, 0] }, { text: '沿线目标 @ 2.10 m（小旋风 + 碎风片，较轻）', position: [LAST_X, -20, 0] }],
+  previewCamera: { target: [1.4, 1.0, 0], dist: 3.5, el: 20, az: -8 },
   emitters,
 };
 fs.writeFileSync(OUT, `// skills/220101_致命爆发/220101.js — 致命爆发（轮 · normal · vfxStatus = draft）
 // 由 skills/220101_致命爆发/src/build.mjs 生成（node 运行）；也可以在预览器里调好后 "Export effect file" 覆盖保存。
-// 只做技能本体与命中（模型 / 动作未同步）。draft 3：螺旋疾风钻头。时间、颜色、数量均为美术提案；机制只按 brief：1 × 2 m 窄直线，打沿线敌人。
+// 只做技能本体与命中（模型 / 动作未同步）。draft 4：乱流风锥钻（概念 img/concept/v5）。时间、颜色、数量均为美术提案；机制只按 brief：1 × 2 m 窄直线，打沿线敌人。
 VFX.register(
 ${JSON.stringify(def, null, 2)}
 );
 `);
-console.log('wrote', decodeURI(OUT.pathname), emitters.length, 'emitter entries; impact at', tImpact, 's');
+console.log('wrote', decodeURI(OUT.pathname), emitters.length, 'emitter entries; launch', tLaunch, 'impact at', tImpact, 's; drill life', drillLife(P));
