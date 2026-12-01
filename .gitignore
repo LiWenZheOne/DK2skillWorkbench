@@ -1,0 +1,16 @@
+# 生成文件（tools/build_index.py 生成，不进 git）
+skills/_index.js
+# core 构建中间文件
+core/src/runtime.js
+# 根目录的临时截图、打包文件
+/*.png
+/*.jpg
+*.zip
+*.tar.gz
+# node / python 缓存
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+desktop.ini

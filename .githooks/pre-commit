@@ -1,0 +1,5 @@
+#!/bin/sh
+# 提交前自检（结构 / meta / 越界）。紧急跳过：git commit --no-verify
+PY=$(command -v python3 || command -v python || command -v py)
+[ -z "$PY" ] && { echo "pre-commit: 没找到 python，跳过检查"; exit 0; }
+"$PY" tools/check.py --staged

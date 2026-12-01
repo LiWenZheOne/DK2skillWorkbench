@@ -1,0 +1,21 @@
+# 统一 LF 行尾（Windows 上 git 会自动处理），避免多人 / 多 AI 来回改行尾产生大 diff
+* text=auto eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.py   text eol=lf
+*.html text eol=lf
+*.glsl text eol=lf
+*.frag text eol=lf
+*.vert text eol=lf
+.githooks/* text eol=lf
+# Windows 批处理必须是 CRLF
+*.bat  text eol=crlf
+# 二进制
+*.png  binary
+*.jpg  binary
+*.zip  binary
+# 生成的大文件：diff 时不展开
+core/index.html linguist-generated=true -diff
+core/shared.js  linguist-generated=true

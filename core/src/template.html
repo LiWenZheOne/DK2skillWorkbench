@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>炼狱 Online · 魔灵技能特效库 (DK2 VFX Previewer)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #040405; overflow: hidden; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: #cbbfae; }
+  canvas { display: block; }
+  #left { position: fixed; left: 12px; top: 12px; z-index: 10; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 380px); max-height: calc(100vh - 70px); overflow-y: auto; }
+  #toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+  #toolbar button { background: #1b1512; color: #e8d6bd; border: 1px solid #5a3a22; padding: 6px 12px; border-radius: 3px; cursor: pointer; font-size: 13px; }
+  #toolbar button:hover { background: #3a2416; border-color: #b0602a; }
+  #title { font-size: 12px; color: #8a7a68; letter-spacing: .5px; order: 1; }
+  #title b { color: #e0a060; font-size: 15px; letter-spacing: 1px; }
+  #hud { position: fixed; left: 12px; right: 260px; bottom: 12px; z-index: 10; font-size: 12px; color: #a89880; }
+  #scrub { width: 100%; accent-color: #d0702a; }
+  #hudline { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  #toolbar select { background: #1b1512; color: #f0c890; border: 1px solid #b0602a; padding: 5px 8px; border-radius: 3px; font-size: 14px; }
+  #budget { order: 2; width: 330px; background: rgba(14,10,8,.82); border: 1px solid #3a2a1e; border-radius: 4px; padding: 8px 10px; font-size: 12px; }
+  #budget select { background: #2a1a10; color: #f0c890; border: 1px solid #6a4426; font-size: 12px; }
+  .bhead { color: #e0a060; margin-bottom: 4px; } .brow { display: flex; justify-content: space-between; padding: 1px 0; color: #b8a890; }
+  .brow.bad { color: #ff6a50; font-weight: bold; } .bwarn { color: #ff6a50; margin-top: 5px; font-weight: bold; } .bok { color: #8fcf7a; margin-top: 5px; } .bnote { color: #6f6250; font-size: 11px; margin: 2px 0; }
+  .tg { color: #c8b8a0; font-size: 12px; display: flex; align-items: center; gap: 4px; background: #1b1512; border: 1px solid #3a2a1e; padding: 2px 8px; border-radius: 3px; }
+  .tg select { padding: 2px 4px; font-size: 12px; }
+  #fxSelect { max-width: 380px; }
+  #card { order: 3; width: 420px; background: rgba(14,10,8,.86); border: 1px solid #4a3424; border-radius: 4px; padding: 8px 10px; font-size: 12px; color: #c8b8a0; line-height: 1.5; }
+  #card summary { cursor: pointer; color: #f0c080; font-size: 13px; } #card ul { margin: 4px 0 4px 18px; padding: 0; }
+  #card .badges { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px; } .bd { padding: 0 6px; border-radius: 8px; font-size: 11px; background: #2a2018; border: 1px solid #5a4430; }
+  .bd.st { color: #f0d090; } .bd.vs { color: #a0c8e8; } .bd.tr { color: #e8a070; } .bd.ph { color: #90d0a0; }
+  #card .see { color: #e8dcc8; } #card .nums { display: flex; flex-wrap: wrap; gap: 4px 10px; color: #a89880; } #card .num b { color: #f0b070; }
+  #card .focus { margin-top: 4px; } #card .reuse { color: #9ab0a0; } #card .excl { color: #d0a0e0; } #card .q { margin-top: 5px; color: #ff9a60; border-top: 1px dashed #4a3424; padding-top: 4px; }
+  #labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .lbl { position: absolute; transform: translate(-50%, -100%); font-size: 12px; color: #e8dcc8; background: rgba(0,0,0,.55); padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+  .lbl.me { color: #9fd0ff; } .lbl.area { transform: translate(-50%, 0); } .lbl.damage { color: #ffa070; } .lbl.control { color: #a8dcff; } .lbl.heal { color: #8af0e0; } .lbl.reveal { color: #e8c070; } .lbl.range { color: #b8b0a0; }
+  #err { position: fixed; left: 360px; top: 90px; color: #ff6a50; font: 12px monospace; white-space: pre-wrap; z-index: 20; max-width: 70vw; }
+  .lil-gui.root { --background-color: #120e0c; --title-background-color: #2a1a10; --widget-color: #2a211c; --hover-color: #3a2c22; --focus-color: #4a3426; --number-color: #f0a060; --string-color: #c0d080; max-height: 100vh; overflow-y: auto; }
+</style>
+</head>
+<body>
+<div id="left">
+<div id="toolbar">
+  <select id="fxSelect" title="技能"></select>
+  <button id="btnReplay">⟲ Replay</button>
+  <button id="btnPause">❚❚ Pause</button>
+  <button id="btnInterrupt" title="在当前播放时间触发 Interrupt（只在 Collapse 之前有效）">⛔ 打断</button>
+  <button id="btnExport">⇩ Export JSON</button>
+  <button id="btnExportFx" title="下载 &lt;id&gt;.js，覆盖到自己的技能文件夹 skills/&lt;id&gt;_&lt;名称&gt;/">⇩ Export effect file</button>
+  <button id="btnImport">⇧ Import JSON</button>
+  <button id="btnTex">⇩ Export textures PNG</button>
+  <button id="btnReset">Reset to default</button>
+  <label class="tg"><input type="checkbox" id="chkCrowd"> 20人同屏</label>
+  <label class="tg">叠放 <select id="selInst"><option>1</option><option>5</option><option>10</option><option>20</option></select></label>
+  <label class="tg"><input type="checkbox" id="chkGrid" checked> 米格</label>
+  <label class="tg">镜头 <select id="selCam"><option value="45">45°</option><option value="55" selected>55°</option><option value="70">70°</option><option value="89">顶视</option></select></label>
+  <input id="fileInput" type="file" accept=".json,.js,application/json,text/javascript" style="display:none">
+</div>
+<div id="budget"></div>
+<div id="card" style="display:none"></div>
+<div id="title"><b id="fxName">…</b> &nbsp;左键旋转 · 滚轮缩放 · 右键平移 · 右侧面板实时调参</div>
+</div>
+<div id="hud"><div id="hudline"><span id="hudTime"></span><span id="hudInfo"></span></div><input id="scrub" type="range" min="0" max="1000" value="0"></div>
+<div id="err"></div>
+<div id="labels"></div>
+<script>window.VFX_ROOT = '../';   // 仓库根目录（相对 core/index.html）</script>
+<script>/*__THREE__*/</script>
+<script>/*__LILGUI__*/</script>
+<script>/*__APP__*/</script>
+<!-- 共享库（core/shared.js，core 负责人维护）+ 技能索引（skills/_index.js，由 tools/build_index.py 生成，不要手改）。
+     具体技能文件按需加载：skills/<id>_<名称>/<id>.js -->
+<script src="shared.js"></script>
+<script src="../skills/_index.js"></script>
+</body>
+</html>
