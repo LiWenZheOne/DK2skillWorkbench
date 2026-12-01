@@ -1,0 +1,14 @@
+{
+  "id": "fireball",
+  "name": "火球（样例）",
+  "kind": "sample",
+  "category": "normal",
+  "meta": {
+    "status": "样例",
+    "owner": "core",
+    "branch": "main",
+    "tier": "normal",
+    "vfxStatus": "reference",
+    "note": "core 维护的参考样例，技能负责人只读"
+  }
+}

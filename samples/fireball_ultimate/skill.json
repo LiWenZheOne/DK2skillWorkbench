@@ -1,0 +1,14 @@
+{
+  "id": "fireball_ultimate",
+  "name": "火球·终极版（样例对比）",
+  "kind": "sample",
+  "category": "ultimate",
+  "meta": {
+    "status": "样例",
+    "owner": "core",
+    "branch": "main",
+    "tier": "ultimate",
+    "vfxStatus": "reference",
+    "note": "core 维护的参考样例，技能负责人只读"
+  }
+}
